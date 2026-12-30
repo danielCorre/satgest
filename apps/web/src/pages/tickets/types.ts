@@ -91,4 +91,5 @@ export interface TicketDetail {
   quotes: { id: string; number: string; status: string; total: number; issueDate: string; validUntil: string }[];
   warranty: { id: string; startDate: string; endDate: string; status: string; terms: string | null } | null;
   warrantyClaim: { id: string; endDate: string; ticket: { id: string; number: string } } | null;
+  intakeLink: { id: string; name: string } | null;
 }

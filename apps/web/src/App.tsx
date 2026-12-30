@@ -6,6 +6,8 @@ import { StaffLayout } from '@/layouts/StaffLayout';
 import { ShieldX } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { AuditPage } from '@/pages/admin/Audit';
+import { IntakeLinksPage } from '@/pages/intake/IntakeLinks';
+import { IntakePage } from '@/pages/public/Intake';
 import { SettingsPage } from '@/pages/admin/Settings';
 import { UsersPage } from '@/pages/admin/Users';
 import { ForgotPasswordPage, LoginPage } from '@/pages/auth/Login';
@@ -133,6 +135,7 @@ const router = createBrowserRouter([
       { path: '/activar/:token', element: <TokenPage mode="activar" /> },
       { path: '/restablecer/:token', element: <TokenPage mode="restablecer" /> },
       { path: '/seguimiento', element: <TrackingPage /> },
+      { path: '/entrada/:token', element: <IntakePage /> },
       { path: '/t/:number', element: <QrTicketRedirect /> },
       { path: '/d/:id', element: <QrDeviceRedirect /> },
 
@@ -171,6 +174,7 @@ const router = createBrowserRouter([
           { path: 'presupuestos/:id', element: <Perm any={['quotes.view']}><QuoteDetailPage /></Perm> },
           { path: 'comunicaciones', element: <Perm any={['communications.view']}><CommunicationsPage /></Perm> },
           { path: 'informes', element: <Perm any={['reports.view']}><ReportsPage /></Perm> },
+          { path: 'entrada-web', element: <Perm any={['intake.manage']}><IntakeLinksPage /></Perm> },
           { path: 'admin/usuarios', element: <Perm any={['users.manage']}><UsersPage /></Perm> },
           { path: 'admin/configuracion', element: <Perm any={['settings.manage', 'templates.manage']}><SettingsPage /></Perm> },
           { path: 'admin/auditoria', element: <Perm any={['audit.view', 'backups.manage']}><AuditPage /></Perm> },

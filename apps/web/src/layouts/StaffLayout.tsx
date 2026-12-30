@@ -1,25 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import {
-  Bell,
-  ChartColumn,
-  ClipboardList,
-  FileText,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Mail,
-  Menu,
-  Monitor,
-  Settings,
-  ShieldCheck,
-  Ticket,
-  Timer,
-  UserCog,
-  Users,
-  Wrench,
-  X,
-} from 'lucide-react';
+import { Bell, ChartColumn, ClipboardList, FileText, KeyRound, LayoutDashboard, Link2, LogOut, Mail, Menu, Monitor, Settings, ShieldCheck, Ticket, Timer, UserCog, Users, Wrench, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -45,6 +26,7 @@ const NAV: { section?: string; items: NavItem[] }[] = [
       { to: '/', label: 'Panel de control', icon: <LayoutDashboard className={I} />, perms: ['dashboard.view'], end: true },
       { to: '/taller', label: 'Mi taller', icon: <Wrench className={I} />, perms: ['tech.work'] },
       { to: '/tickets', label: 'Reparaciones', icon: <Ticket className={I} />, perms: ['tickets.view'] },
+      { to: '/entrada-web', label: 'Entrada web', icon: <Link2 className={I} />, perms: ['intake.manage'] },
     ],
   },
   {

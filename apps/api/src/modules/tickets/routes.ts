@@ -41,6 +41,8 @@ const listSchema = paginationSchema.extend({
   overdue: z.enum(['true']).optional(),
   warranty: z.enum(['true', 'false']).optional(),
   pendingAcceptance: z.enum(['true']).optional(),
+  /** Tickets llegados por un enlace de entrada concreto, o «any» para todos los del formulario web. */
+  intakeLinkId: z.string().optional(),
   export: z.enum(['csv', 'xlsx']).optional(),
 });
 
@@ -57,6 +59,8 @@ function buildWhere(req: Parameters<typeof ticketScope>[0], q: z.infer<typeof li
   if (q.departmentId) and.push({ departmentId: q.departmentId });
   if (q.clientId) and.push({ clientId: q.clientId });
   if (q.deviceId) and.push({ deviceId: q.deviceId });
+  if (q.intakeLinkId === 'any') and.push({ intakeLinkId: { not: null } });
+  else if (q.intakeLinkId) and.push({ intakeLinkId: q.intakeLinkId });
   if (q.categoryId) and.push({ device: { categoryId: q.categoryId } });
   if (q.from || q.to) and.push({ receivedAt: { gte: q.from, lte: q.to ? new Date(q.to.getTime() + 86_399_999) : undefined } });
   if (q.overdue) and.push({ estimatedDate: { lt: new Date() }, status: { in: WORKSHOP_STATUSES } });
@@ -86,6 +90,7 @@ const listInclude = {
   device: { select: { id: true, brand: true, model: true, serialNumber: true, category: { select: { name: true } } } },
   assignedTech: { select: { id: true, name: true, color: true } },
   branch: { select: { id: true, name: true } },
+  intakeLink: { select: { id: true, name: true } },
 } satisfies Prisma.TicketInclude;
 
 ticketsRouter.get('/', requirePermission('tickets.view'), async (req, res) => {
@@ -296,6 +301,7 @@ ticketsRouter.get('/:id', requirePermission('tickets.view'), async (req, res) =>
       warranty: true,
       warrantyClaim: { include: { ticket: { select: { id: true, number: true } } } },
       parentTicket: { select: { id: true, number: true } },
+      intakeLink: { select: { id: true, name: true } },
       childTickets: { select: { id: true, number: true, status: true } },
     },
   });

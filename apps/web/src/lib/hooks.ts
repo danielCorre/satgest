@@ -10,7 +10,7 @@ import { ApiError } from './api';
  */
 export function useAction<TVars = void, TRes = unknown>(
   fn: (vars: TVars) => Promise<TRes>,
-  opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, vars: TVars) => void; onError?: (e: unknown) => void } = {},
+  opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, vars: TVars) => void; onError?: (e: unknown) => void; /** false: el formulario muestra los errores en línea, sin aviso flotante. */ errorToast?: boolean } = {},
 ) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -26,7 +26,7 @@ export function useAction<TVars = void, TRes = unknown>(
     onError: (e) => {
       if (e instanceof ApiError && e.fields) setFieldErrors(e.fields);
       const detail = e instanceof ApiError && e.fields ? Object.values(e.fields)[0] : null;
-      toast.error(detail && e.message === 'Datos no válidos' ? `Revise los datos: ${detail}` : e);
+      if (opts.errorToast !== false) toast.error(detail && e.message === 'Datos no válidos' ? `Revise los datos: ${detail}` : e);
       opts.onError?.(e);
     },
   });

@@ -17,6 +17,13 @@ export const DEFAULT_TEMPLATES: Record<NotificationEvent, { EMAIL: Tpl; WHATSAPP
     },
     WHATSAPP: { body: 'Hemos recibido su equipo {{equipo}}. Orden {{ticket_numero}}. Consulte el estado en {{enlace_seguimiento}}' },
   },
+  SOLICITUD_RECIBIDA: {
+    EMAIL: {
+      subject: 'Solicitud recibida · {{ticket_numero}}',
+      body: 'Hola {{cliente_nombre}},\n\nHemos recibido su solicitud de asistencia técnica para el equipo {{equipo}} y le hemos asignado el número {{ticket_numero}}.\n\nProblema indicado: {{ticket_problema}}\n\nNos pondremos en contacto con usted para indicarle los siguientes pasos. Puede consultar el estado en cualquier momento en:\n{{enlace_seguimiento}}\nCódigo de consulta: {{codigo_seguimiento}}\n\n{{empresa_nombre}}{{#empresa_telefono}} · Tel. {{empresa_telefono}}{{/empresa_telefono}}',
+    },
+    WHATSAPP: { body: 'Hemos recibido su solicitud {{ticket_numero}} para {{equipo}}. Puede consultar el estado en {{enlace_seguimiento}} (código {{codigo_seguimiento}}).' },
+  },
   DIAGNOSTICO_COMPLETADO: {
     EMAIL: {
       subject: 'Diagnóstico completado · {{ticket_numero}}',

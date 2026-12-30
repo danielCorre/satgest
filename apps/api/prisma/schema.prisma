@@ -155,6 +155,7 @@ enum DecisionChannel {
 enum NotificationEvent {
   EQUIPO_REGISTRADO
   TICKET_ABIERTO
+  SOLICITUD_RECIBIDA
   DIAGNOSTICO_COMPLETADO
   PRESUPUESTO_ENVIADO
   PRESUPUESTO_APROBADO
@@ -233,18 +234,19 @@ model CompanySettings {
 }
 
 model Branch {
-  id           String        @id @default(cuid())
-  code         String        @unique
-  name         String
-  address      String?
-  city         String?
-  phone        String?
-  email        String?
-  active       Boolean       @default(true)
-  createdAt    DateTime      @default(now())
-  users        User[]
-  clients      Client[]
-  tickets      Ticket[]
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  address     String?
+  city        String?
+  phone       String?
+  email       String?
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  users       User[]
+  clients     Client[]
+  tickets     Ticket[]
+  intakeLinks IntakeLink[]
 }
 
 model Department {
@@ -283,47 +285,50 @@ model Counter {
 // ───────────────────────────── Usuarios, sesiones y auditoría ─────────────────────────────
 
 model User {
-  id                 String    @id @default(cuid())
-  email              String    @unique
+  id                 String      @id @default(cuid())
+  email              String      @unique
   name               String
   phone              String?
   passwordHash       String?
   role               Role
-  active             Boolean   @default(true)
+  active             Boolean     @default(true)
   branchId           String?
-  branch             Branch?   @relation(fields: [branchId], references: [id])
+  branch             Branch?     @relation(fields: [branchId], references: [id])
   departmentId       String?
   department         Department? @relation(fields: [departmentId], references: [id])
   clientId           String?
-  client             Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client             Client?     @relation(fields: [clientId], references: [id], onDelete: Cascade)
   color              String?
-  failedLoginCount   Int       @default(0)
+  failedLoginCount   Int         @default(0)
   lockedUntil        DateTime?
   lastLoginAt        DateTime?
   passwordChangedAt  DateTime?
-  mustChangePassword Boolean   @default(false)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  mustChangePassword Boolean     @default(false)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
-  sessions          Session[]
-  tokens            UserToken[]
-  notifications     Notification[]
-  auditLogs         AuditLog[]
-  assignedTickets   Ticket[]              @relation("TicketAssignedTech")
-  createdTickets    Ticket[]              @relation("TicketCreatedBy")
-  deliveredTickets  Ticket[]              @relation("TicketDeliveredBy")
-  qcTickets         Ticket[]              @relation("TicketQcBy")
-  statusChanges     TicketStatusHistory[]
-  activities        TicketActivity[]
-  tests             TicketTest[]
-  timeEntries       TimeEntry[]
-  materials         TicketMaterial[]
-  attachments       Attachment[]
-  ticketMessages    TicketMessage[]
-  quotesCreated     Quote[]
-  quoteEvents       QuoteEvent[]
-  technicalReports  TechnicalReport[]
-  backups           Backup[]
+  sessions         Session[]
+  tokens           UserToken[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  assignedTickets  Ticket[]              @relation("TicketAssignedTech")
+  createdTickets   Ticket[]              @relation("TicketCreatedBy")
+  deliveredTickets Ticket[]              @relation("TicketDeliveredBy")
+  qcTickets        Ticket[]              @relation("TicketQcBy")
+  statusChanges    TicketStatusHistory[]
+  activities       TicketActivity[]
+  tests            TicketTest[]
+  timeEntries      TimeEntry[]
+  materials        TicketMaterial[]
+  attachments      Attachment[]
+  ticketMessages   TicketMessage[]
+  quotesCreated    Quote[]
+  quoteEvents      QuoteEvent[]
+  technicalReports TechnicalReport[]
+  backups          Backup[]
+
+  intakeLinksCreated  IntakeLink[] @relation("IntakeLinkCreatedBy")
+  intakeLinksAssigned IntakeLink[] @relation("IntakeLinkTech")
 
   @@index([role])
   @@index([clientId])
@@ -394,31 +399,31 @@ model Notification {
 // ───────────────────────────── Clientes y dispositivos ─────────────────────────────
 
 model Client {
-  id               String         @id @default(cuid())
-  code             String         @unique
-  type             ClientType     @default(PARTICULAR)
-  name             String
-  tradeName        String?
-  taxId            String?
-  email            String?
-  phone            String?
-  phone2           String?
-  address          String?
-  postalCode       String?
-  city             String?
-  province         String?
-  country          String         @default("España")
-  contactPerson    String?
-  notes            String?        @db.Text
-  preferredChannel ContactChannel @default(EMAIL)
+  id                String         @id @default(cuid())
+  code              String         @unique
+  type              ClientType     @default(PARTICULAR)
+  name              String
+  tradeName         String?
+  taxId             String?
+  email             String?
+  phone             String?
+  phone2            String?
+  address           String?
+  postalCode        String?
+  city              String?
+  province          String?
+  country           String         @default("España")
+  contactPerson     String?
+  notes             String?        @db.Text
+  preferredChannel  ContactChannel @default(EMAIL)
   privacyAcceptedAt DateTime?
-  marketingConsent Boolean        @default(false)
-  branchId         String?
-  branch           Branch?        @relation(fields: [branchId], references: [id])
-  active           Boolean        @default(true)
-  anonymizedAt     DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  marketingConsent  Boolean        @default(false)
+  branchId          String?
+  branch            Branch?        @relation(fields: [branchId], references: [id])
+  active            Boolean        @default(true)
+  anonymizedAt      DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   devices          Device[]
   tickets          Ticket[]
@@ -464,61 +469,63 @@ model Device {
 // ───────────────────────────── Tickets / órdenes de reparación ─────────────────────────────
 
 model Ticket {
-  id                  String         @id @default(cuid())
-  number              String         @unique
+  id                  String          @id @default(cuid())
+  number              String          @unique
   branchId            String?
-  branch              Branch?        @relation(fields: [branchId], references: [id])
+  branch              Branch?         @relation(fields: [branchId], references: [id])
   departmentId        String?
-  department          Department?    @relation(fields: [departmentId], references: [id])
+  department          Department?     @relation(fields: [departmentId], references: [id])
   clientId            String
-  client              Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  client              Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
   deviceId            String
-  device              Device         @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  device              Device          @relation(fields: [deviceId], references: [id], onDelete: Restrict)
   assignedTechId      String?
-  assignedTech        User?          @relation("TicketAssignedTech", fields: [assignedTechId], references: [id])
+  assignedTech        User?           @relation("TicketAssignedTech", fields: [assignedTechId], references: [id])
   createdById         String
-  createdBy           User           @relation("TicketCreatedBy", fields: [createdById], references: [id])
-  receivedAt          DateTime       @default(now())
-  incidentType        IncidentType   @default(HARDWARE)
-  priority            TicketPriority @default(NORMAL)
-  status              TicketStatus   @default(RECIBIDO)
-  problemDescription  String         @db.Text
-  initialDiagnosis    String?        @db.Text
+  createdBy           User            @relation("TicketCreatedBy", fields: [createdById], references: [id])
+  receivedAt          DateTime        @default(now())
+  incidentType        IncidentType    @default(HARDWARE)
+  priority            TicketPriority  @default(NORMAL)
+  status              TicketStatus    @default(RECIBIDO)
+  problemDescription  String          @db.Text
+  initialDiagnosis    String?         @db.Text
   accessoriesReceived String?
   conservationState   String?
   accessCodeType      AccessCodeType?
   accessCodeEnc       String?
   accessCodeRemovedAt DateTime?
-  internalNotes       String?        @db.Text
-  publicNotes         String?        @db.Text
+  internalNotes       String?         @db.Text
+  publicNotes         String?         @db.Text
   estimatedDate       DateTime?
-  authorizedAmount    Decimal?       @db.Decimal(10, 2)
-  dataBackupRequested Boolean        @default(false)
+  authorizedAmount    Decimal?        @db.Decimal(10, 2)
+  dataBackupRequested Boolean         @default(false)
   trackingCode        String
   outcome             TicketOutcome?
-  isWarranty          Boolean        @default(false)
+  isWarranty          Boolean         @default(false)
   parentTicketId      String?
-  parentTicket        Ticket?        @relation("TicketParent", fields: [parentTicketId], references: [id])
-  childTickets        Ticket[]       @relation("TicketParent")
+  parentTicket        Ticket?         @relation("TicketParent", fields: [parentTicketId], references: [id])
+  childTickets        Ticket[]        @relation("TicketParent")
   warrantyClaimId     String?
-  warrantyClaim       Warranty?      @relation("WarrantyClaims", fields: [warrantyClaimId], references: [id])
+  warrantyClaim       Warranty?       @relation("WarrantyClaims", fields: [warrantyClaimId], references: [id])
+  intakeLinkId        String?
+  intakeLink          IntakeLink?     @relation(fields: [intakeLinkId], references: [id], onDelete: SetNull)
   acceptedAt          DateTime?
   diagnosedAt         DateTime?
   repairedAt          DateTime?
   closedAt            DateTime?
   deliveredAt         DateTime?
   deliveredById       String?
-  deliveredBy         User?          @relation("TicketDeliveredBy", fields: [deliveredById], references: [id])
+  deliveredBy         User?           @relation("TicketDeliveredBy", fields: [deliveredById], references: [id])
   deliveredToName     String?
   deliveredToDocument String?
-  deliveryNotes       String?        @db.Text
+  deliveryNotes       String?         @db.Text
   qcById              String?
-  qcBy                User?          @relation("TicketQcBy", fields: [qcById], references: [id])
+  qcBy                User?           @relation("TicketQcBy", fields: [qcById], references: [id])
   qcAt                DateTime?
-  qcNotes             String?        @db.Text
+  qcNotes             String?         @db.Text
   overdueNotifiedAt   DateTime?
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
 
   statusHistory    TicketStatusHistory[]
   activities       TicketActivity[]
@@ -529,7 +536,7 @@ model Ticket {
   attachments      Attachment[]
   messages         TicketMessage[]
   quotes           Quote[]
-  warranty         Warranty?         @relation("WarrantyOrigin")
+  warranty         Warranty?             @relation("WarrantyOrigin")
   outboundMessages OutboundMessage[]
 
   @@index([status])
@@ -538,6 +545,30 @@ model Ticket {
   @@index([assignedTechId])
   @@index([receivedAt])
   @@index([branchId])
+  @@index([intakeLinkId])
+}
+
+/// Enlace público de entrada de tickets. Quien tenga el enlace puede enviar una solicitud desde
+/// un formulario web; cada envío crea un ticket. El token solo permite enviar, no consultar datos.
+model IntakeLink {
+  id              String         @id @default(cuid())
+  token           String         @unique
+  name            String
+  welcomeText     String?        @db.Text
+  branchId        String?
+  branch          Branch?        @relation(fields: [branchId], references: [id])
+  assignedTechId  String?
+  assignedTech    User?          @relation("IntakeLinkTech", fields: [assignedTechId], references: [id])
+  defaultPriority TicketPriority @default(NORMAL)
+  active          Boolean        @default(true)
+  expiresAt       DateTime?
+  createdById     String
+  createdBy       User           @relation("IntakeLinkCreatedBy", fields: [createdById], references: [id])
+  lastUsedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  tickets Ticket[]
 }
 
 model TicketStatusHistory {
@@ -617,15 +648,15 @@ model TimeEntry {
 }
 
 model TicketMaterial {
-  id           String         @id @default(cuid())
-  ticketId     String
-  ticket       Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  description  String
-  quantity     Int
-  unitPrice    Decimal        @default(0) @db.Decimal(10, 2)
-  addedById    String
-  addedBy      User           @relation(fields: [addedById], references: [id])
-  createdAt    DateTime       @default(now())
+  id          String   @id @default(cuid())
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Int
+  unitPrice   Decimal  @default(0) @db.Decimal(10, 2)
+  addedById   String
+  addedBy     User     @relation(fields: [addedById], references: [id])
+  createdAt   DateTime @default(now())
 
   @@index([ticketId])
 }
@@ -698,8 +729,8 @@ model Quote {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  lines    QuoteLine[]
-  events   QuoteEvent[]
+  lines  QuoteLine[]
+  events QuoteEvent[]
 
   @@index([status])
   @@index([clientId])
@@ -723,18 +754,18 @@ model QuoteLine {
 }
 
 model QuoteEvent {
-  id        String         @id @default(cuid())
+  id        String           @id @default(cuid())
   quoteId   String
-  quote     Quote          @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  quote     Quote            @relation(fields: [quoteId], references: [id], onDelete: Cascade)
   type      QuoteEventType
   userId    String?
-  user      User?          @relation(fields: [userId], references: [id])
+  user      User?            @relation(fields: [userId], references: [id])
   channel   DecisionChannel?
   actorName String?
-  comment   String?        @db.Text
+  comment   String?          @db.Text
   ip        String?
   userAgent String?
-  createdAt DateTime       @default(now())
+  createdAt DateTime         @default(now())
 
   @@index([quoteId, createdAt])
 }
@@ -746,20 +777,20 @@ model QuoteEvent {
 // ───────────────────────────── Garantías y agenda ─────────────────────────────
 
 model Warranty {
-  id        String         @id @default(cuid())
-  ticketId  String         @unique
-  ticket    Ticket         @relation("WarrantyOrigin", fields: [ticketId], references: [id], onDelete: Cascade)
-  deviceId  String
-  device    Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  clientId  String
-  client    Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  startDate DateTime
-  endDate   DateTime
-  terms     String?        @db.Text
-  status    WarrantyStatus @default(ACTIVA)
+  id         String         @id @default(cuid())
+  ticketId   String         @unique
+  ticket     Ticket         @relation("WarrantyOrigin", fields: [ticketId], references: [id], onDelete: Cascade)
+  deviceId   String
+  device     Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  clientId   String
+  client     Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  startDate  DateTime
+  endDate    DateTime
+  terms      String?        @db.Text
+  status     WarrantyStatus @default(ACTIVA)
   voidReason String?
-  createdAt DateTime       @default(now())
-  claims    Ticket[]       @relation("WarrantyClaims")
+  createdAt  DateTime       @default(now())
+  claims     Ticket[]       @relation("WarrantyClaims")
 
   @@index([deviceId])
   @@index([clientId])
@@ -768,38 +799,38 @@ model Warranty {
 // ───────────────────────────── Comunicaciones ─────────────────────────────
 
 model MessageTemplate {
-  id        String            @id @default(cuid())
-  event     NotificationEvent
-  channel   MessageChannel
-  subject   String?
-  body      String            @db.Text
+  id                   String            @id @default(cuid())
+  event                NotificationEvent
+  channel              MessageChannel
+  subject              String?
+  body                 String            @db.Text
   whatsappTemplateName String?
-  active    Boolean           @default(true)
-  updatedAt DateTime          @updatedAt
-  messages  OutboundMessage[]
+  active               Boolean           @default(true)
+  updatedAt            DateTime          @updatedAt
+  messages             OutboundMessage[]
 
   @@unique([event, channel])
 }
 
 model OutboundMessage {
-  id          String             @id @default(cuid())
+  id          String            @id @default(cuid())
   event       NotificationEvent
   channel     MessageChannel
   templateId  String?
-  template    MessageTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  template    MessageTemplate?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
   clientId    String?
-  client      Client?            @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  client      Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
   ticketId    String?
-  ticket      Ticket?            @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  ticket      Ticket?           @relation(fields: [ticketId], references: [id], onDelete: SetNull)
   recipient   String
   subject     String?
-  body        String             @db.Text
+  body        String            @db.Text
   attachments Json?
-  status      MessageStatus      @default(PENDIENTE)
-  error       String?            @db.Text
-  attempts    Int                @default(0)
+  status      MessageStatus     @default(PENDIENTE)
+  error       String?           @db.Text
+  attempts    Int               @default(0)
   sentAt      DateTime?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime          @default(now())
 
   @@index([status])
   @@index([clientId])

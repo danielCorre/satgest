@@ -150,6 +150,7 @@ export const LINE_TYPE: Record<string, string> = {
 export const NOTIFICATION_EVENT: Record<string, string> = {
   EQUIPO_REGISTRADO: 'Equipo registrado',
   TICKET_ABIERTO: 'Ticket abierto',
+  SOLICITUD_RECIBIDA: 'Solicitud recibida (formulario web)',
   DIAGNOSTICO_COMPLETADO: 'Diagnóstico realizado',
   PRESUPUESTO_ENVIADO: 'Presupuesto enviado',
   PRESUPUESTO_APROBADO: 'Presupuesto aprobado',

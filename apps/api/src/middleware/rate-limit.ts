@@ -16,5 +16,7 @@ export const loginLimiter = make(15 * 60_000, 20, true);
 export const passwordResetLimiter = make(60 * 60_000, 10);
 /** Consulta pública de tickets por número + código. */
 export const publicLimiter = make(15 * 60_000, 60);
+/** Envíos del formulario público de entrada de tickets: 10 por IP y hora. */
+export const intakeLimiter = make(60 * 60_000, 10);
 /** Límite general de la API. */
 export const apiLimiter = make(60_000, 600);

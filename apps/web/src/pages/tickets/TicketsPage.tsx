@@ -25,6 +25,7 @@ const DEFAULTS = {
   to: '',
   overdue: '',
   warranty: '',
+  intakeLinkId: '',
   sort: 'receivedAt',
   dir: 'desc',
   page: '1',
@@ -51,6 +52,7 @@ export function TicketsPage() {
     to: f.to,
     overdue: f.overdue,
     warranty: f.warranty,
+    intakeLinkId: f.intakeLinkId,
     sort: f.sort,
     dir: f.dir,
     page: f.page,
@@ -148,6 +150,11 @@ export function TicketsPage() {
               <div className="flex items-center gap-4 lg:col-span-2">
                 <Checkbox label="Solo con retraso" checked={f.overdue === 'true'} onChange={(e) => setFilter({ overdue: e.target.checked ? 'true' : '' })} />
                 <Checkbox label="Solo garantías" checked={f.warranty === 'true'} onChange={(e) => setFilter({ warranty: e.target.checked ? 'true' : '' })} />
+                <Checkbox
+                  label={f.intakeLinkId && f.intakeLinkId !== 'any' ? 'Solo de un enlace de entrada' : 'Solo del formulario web'}
+                  checked={!!f.intakeLinkId}
+                  onChange={(e) => setFilter({ intakeLinkId: e.target.checked ? 'any' : '' })}
+                />
               </div>
             </>
           )}

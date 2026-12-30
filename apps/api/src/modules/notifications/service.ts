@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js';
+import { DEFAULT_TEMPLATES } from './default-templates.js';
 import { companyAddressLines, getCompany } from '../../lib/company.js';
 import { logger } from '../../lib/logger.js';
 import { ChannelNotConfiguredError, sendMail } from '../../lib/mailer.js';
@@ -13,6 +14,7 @@ import type { User } from '../../generated/prisma/client.js';
 export const EVENT_LABELS: Record<NotificationEvent, string> = {
   EQUIPO_REGISTRADO: 'Equipo registrado',
   TICKET_ABIERTO: 'Ticket abierto',
+  SOLICITUD_RECIBIDA: 'Solicitud recibida (formulario web)',
   DIAGNOSTICO_COMPLETADO: 'Diagnóstico completado',
   PRESUPUESTO_ENVIADO: 'Presupuesto enviado',
   PRESUPUESTO_APROBADO: 'Presupuesto aprobado',
@@ -218,6 +220,18 @@ export async function notifyUsers(userIds: (string | null | undefined)[], title:
 export async function notifyRoles(roles: User['role'][], title: string, body?: string | null, link?: string | null, excludeUserId?: string) {
   const users = await prisma.user.findMany({ where: { role: { in: roles }, active: true, id: excludeUserId ? { not: excludeUserId } : undefined }, select: { id: true } });
   await notifyUsers(users.map((u) => u.id), title, body, link);
+}
+
+/**
+ * Crea las plantillas por defecto que falten (por ejemplo, tras añadir un evento nuevo en una
+ * actualización). Las existentes no se modifican, para respetar los cambios hechos en Configuración.
+ */
+export async function ensureDefaultTemplates() {
+  const data = Object.entries(DEFAULT_TEMPLATES).flatMap(([event, channels]) =>
+    Object.entries(channels).map(([channel, tpl]) => ({ event: event as NotificationEvent, channel: channel as MessageChannel, subject: tpl.subject ?? null, body: tpl.body })),
+  );
+  const r = await prisma.messageTemplate.createMany({ data, skipDuplicates: true });
+  if (r.count) logger.info(`Plantillas de mensajes creadas: ${r.count}`);
 }
 
 // ── Envío ──

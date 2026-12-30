@@ -16,6 +16,7 @@ import { communicationsRouter, notificationsRouter } from './modules/notificatio
 import { dashboardRouter } from './modules/dashboard/routes.js';
 import { devicesRouter } from './modules/devices/routes.js';
 import { filesRouter } from './modules/files/routes.js';
+import { intakeLinksRouter, publicIntakeRouter } from './modules/intake/routes.js';
 import { portalRouter } from './modules/portal/routes.js';
 import { publicRouter } from './modules/public/routes.js';
 import { quotesRouter } from './modules/quotes/routes.js';
@@ -68,6 +69,7 @@ export function createApp() {
 
   // Rutas sin sesión obligatoria
   api.use('/auth', authRouter);
+  api.use('/public/intake', publicIntakeRouter);
   api.use('/public', publicRouter);
   // Archivos: comprueban permisos tanto para personal como para clientes
   api.use('/files', requireAuth, filesRouter);
@@ -88,6 +90,7 @@ export function createApp() {
   staff.use('/workshop', workshopRouter);
   staff.use('/quotes', quotesRouter);
   staff.use('/warranties', warrantiesRouter);
+  staff.use('/intake-links', intakeLinksRouter);
   staff.use('/communications', communicationsRouter);
   staff.use('/dashboard', dashboardRouter);
   staff.use('/reports', reportsRouter);

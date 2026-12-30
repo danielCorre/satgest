@@ -81,6 +81,7 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
             </Badge>
             <Badge tone={PRIORITY_TONE[t.priority]}>Prioridad {PRIORITY[t.priority].toLowerCase()}</Badge>
             {t.isWarranty && <Badge tone="teal">Garantía</Badge>}
+            {t.intakeLink && <Badge tone="violet">Formulario web</Badge>}
             {t.overdue && (
               <Badge tone="red">
                 <Clock className="size-3" /> Retrasado
@@ -244,6 +245,7 @@ function Summary({ t }: { t: TicketDetail }) {
               ['Accesorios entregados', t.accessoriesReceived],
               ['Estado de conservación', t.conservationState],
               ['Copia de seguridad de datos', t.dataBackupRequested ? 'Solicitada' : 'No solicitada'],
+              ['Origen', t.intakeLink ? `Formulario web «${t.intakeLink.name}»` : 'Alta en recepción'],
               ['Garantía', t.warrantyClaim ? <Link key="w" className="link" to={`/tickets/${t.warrantyClaim.ticket.id}`}>Reclamación sobre {t.warrantyClaim.ticket.number}</Link> : null],
             ]}
           />
