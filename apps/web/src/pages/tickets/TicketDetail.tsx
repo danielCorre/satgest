@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Card, Checkbox, DataTable, DefinitionList, EmptyS
 import { api } from '@/lib/api';
 import { useAuth, useUser } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMoney } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { useAction, useOpenDocument } from '@/lib/hooks';
 import {
   ACTIVITY,
   INCIDENT,
@@ -43,6 +43,7 @@ export function TicketDetailPage() {
 }
 
 function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail; tab: Tab; setTab: (t: Tab) => void; justCreated: boolean; refetch: () => void }) {
+  const openDoc = useOpenDocument();
   const { can } = useAuth();
   const user = useUser();
   const canWork = useCanWork(t);
@@ -111,16 +112,12 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
         <Alert tone="green" className="mb-4" title={`Reparación ${t.number} registrada`}>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <span>Código de consulta para el cliente: <b className="font-mono tracking-wider">{t.trackingCode}</b></span>
-            <a href={`/api/tickets/${t.id}/receipt.pdf`} target="_blank" rel="noreferrer">
-              <Button size="sm" variant="primary" icon={<Printer className="size-4" />}>
-                Imprimir resguardo
-              </Button>
-            </a>
-            <a href={`/api/tickets/${t.id}/label.pdf`} target="_blank" rel="noreferrer">
-              <Button size="sm" icon={<Tag className="size-4" />}>
-                Imprimir etiqueta
-              </Button>
-            </a>
+            <Button size="sm" variant="primary" icon={<Printer className="size-4" />} onClick={() => openDoc(`/tickets/${t.id}/receipt.pdf`)}>
+              Imprimir resguardo
+            </Button>
+            <Button size="sm" icon={<Tag className="size-4" />} onClick={() => openDoc(`/tickets/${t.id}/label.pdf`)}>
+              Imprimir etiqueta
+            </Button>
             <Button size="sm" onClick={() => setTab('archivos')}>
               Añadir fotos de recepción
             </Button>
@@ -207,11 +204,12 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
 
 function DocsMenu({ ticket: t }: { ticket: TicketDetail }) {
   const [open, setOpen] = useState(false);
+  const openDoc = useOpenDocument();
   const docs = [
-    { href: `/api/tickets/${t.id}/receipt.pdf`, label: 'Resguardo de depósito' },
-    { href: `/api/tickets/${t.id}/label.pdf`, label: 'Etiqueta con QR' },
-    { href: `/api/tickets/${t.id}/report.pdf`, label: 'Informe técnico' },
-    ...(t.status === 'ENTREGADO' ? [{ href: `/api/tickets/${t.id}/delivery.pdf`, label: 'Justificante de entrega' }] : []),
+    { href: `/tickets/${t.id}/receipt.pdf`, label: 'Resguardo de depósito' },
+    { href: `/tickets/${t.id}/label.pdf`, label: 'Etiqueta con QR' },
+    { href: `/tickets/${t.id}/report.pdf`, label: 'Informe técnico' },
+    ...(t.status === 'ENTREGADO' ? [{ href: `/tickets/${t.id}/delivery.pdf`, label: 'Justificante de entrega' }] : []),
   ];
   return (
     <div className="relative">
@@ -221,9 +219,18 @@ function DocsMenu({ ticket: t }: { ticket: TicketDetail }) {
       {open && (
         <div className="absolute right-0 z-20 mt-1 w-56 rounded-md border border-slate-200 bg-white py-1 shadow-lg">
           {docs.map((d) => (
-            <a key={d.href} href={d.href} target="_blank" rel="noreferrer" className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50">
+            <button
+              key={d.href}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                openDoc(d.href);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50"
+            >
               <FileText className="size-4 text-slate-400" /> {d.label}
-            </a>
+            </button>
           ))}
         </div>
       )}

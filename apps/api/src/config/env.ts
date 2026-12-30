@@ -9,8 +9,17 @@ const bool = z
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
-  /** URL pública del frontend (enlaces en correos, QR, CORS). */
-  APP_URL: z.string().url().default('http://localhost:5173'),
+  /** URL pública del frontend (enlaces en correos, QR, CORS). Con GitHub Pages incluye la ruta del repositorio. */
+  APP_URL: z
+    .string()
+    .url()
+    .default('http://localhost:5173')
+    .transform((v) => v.replace(/\/+$/, '')),
+  /**
+   * Orígenes adicionales autorizados a llamar a la API desde el navegador (separados por comas).
+   * El origen de APP_URL se autoriza siempre.
+   */
+  CORS_ORIGINS: z.string().default(''),
   DATABASE_URL: z.string().min(1),
   /** Clave AES-256 en base64 (32 bytes) para cifrar datos especialmente sensibles. */
   DATA_ENCRYPTION_KEY: z
@@ -48,7 +57,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
-const parsed = schema.safeParse(process.env);
+// Una variable vacía (frecuente en paneles de alojamiento y plantillas .env) cuenta como no definida.
+const parsed = schema.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== '')));
 if (!parsed.success) {
   console.error('Configuración inválida:');
   for (const issue of parsed.error.issues) console.error(`  ${issue.path.join('.')}: ${issue.message}`);
@@ -61,6 +71,8 @@ export const env = {
   isTest: parsed.data.NODE_ENV === 'test',
   /** La aplicación se publica por HTTPS: cookies Secure, HSTS y actualización de peticiones inseguras. */
   https: parsed.data.APP_URL.startsWith('https://'),
+  /** Orígenes del navegador que pueden usar la API (la web en GitHub Pages, por ejemplo). */
+  corsOrigins: [...new Set([new URL(parsed.data.APP_URL).origin, ...parsed.data.CORS_ORIGINS.split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean)])],
   storageDir: path.resolve(parsed.data.STORAGE_DIR),
   backupDir: path.resolve(parsed.data.BACKUP_DIR),
   smtpConfigured: Boolean(parsed.data.SMTP_HOST && parsed.data.SMTP_FROM),

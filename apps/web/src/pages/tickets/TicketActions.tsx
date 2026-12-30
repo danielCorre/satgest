@@ -6,7 +6,7 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Textarea } from '@/compo
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toInputDate } from '@/lib/format';
-import { clean, useAction, useForm } from '@/lib/hooks';
+import { clean, useAction, useForm, useOpenDocument } from '@/lib/hooks';
 import { ACCESS_CODE_TYPE, INCIDENT, PRIORITY, options } from '@/lib/labels';
 import { toOptions, useBranches, useDepartments, useSettings, useTechnicians } from '@/lib/queries';
 import type { TicketDetail, Transition } from './types';
@@ -123,6 +123,7 @@ export function QcModal({ ticket, open, onClose }: { ticket: TicketDetail; open:
 }
 
 export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; open: boolean; onClose: () => void }) {
+  const openDoc = useOpenDocument();
   const settings = useSettings();
   const [name, setName] = useState(ticket.client.name);
   const [doc, setDoc] = useState('');
@@ -158,9 +159,9 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
       footer={
         result ? (
           <>
-            <a href={`/api/tickets/${ticket.id}/delivery.pdf`} target="_blank" rel="noreferrer">
-              <Button variant="primary">Imprimir justificante de entrega</Button>
-            </a>
+            <Button variant="primary" onClick={() => openDoc(`/tickets/${ticket.id}/delivery.pdf`)}>
+              Imprimir justificante de entrega
+            </Button>
             <Button
               onClick={() => {
                 setResult(null);

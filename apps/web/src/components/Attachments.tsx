@@ -1,6 +1,7 @@
 import { Camera, FileText, Trash, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { api, fileUrl } from '@/lib/api';
+import { api, filePath, openDocument } from '@/lib/api';
+import { ProtectedImage } from './ProtectedImage';
 import { fmtDateTime } from '@/lib/format';
 import { ATTACHMENT_KIND } from '@/lib/labels';
 import { useConfirm } from './feedback';
@@ -84,9 +85,9 @@ export function AttachmentGallery({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {[...others, ...signatures].map((a) => (
             <figure key={a.id} className="group overflow-hidden rounded-md border border-slate-200 bg-white">
-              <button className="block w-full" onClick={() => (a.mimeType.startsWith('image/') ? setPreview(a) : window.open(fileUrl(a.id), '_blank'))}>
+              <button className="block w-full" onClick={() => (a.mimeType.startsWith('image/') ? setPreview(a) : openDocument(filePath(a.id)).catch(() => undefined))}>
                 {a.mimeType.startsWith('image/') ? (
-                  <img src={fileUrl(a.id)} alt={a.caption ?? a.filename} loading="lazy" className={`aspect-[4/3] w-full ${a.kind.startsWith('FIRMA') ? 'bg-white object-contain p-2' : 'object-cover'}`} />
+                  <ProtectedImage path={filePath(a.id)} alt={a.caption ?? a.filename} loading="lazy" className={`aspect-[4/3] w-full ${a.kind.startsWith('FIRMA') ? 'bg-white object-contain p-2' : 'object-cover'}`} />
                 ) : (
                   <div className="flex aspect-[4/3] items-center justify-center bg-slate-50">
                     <FileText className="size-10 text-slate-300" />
@@ -176,7 +177,7 @@ export function AttachmentGallery({
       </Modal>
 
       <Modal open={!!preview} onClose={() => setPreview(null)} title={preview?.caption ?? preview?.filename} size="xl">
-        {preview && <img src={fileUrl(preview.id)} alt="" className="mx-auto max-h-[75vh] object-contain" />}
+        {preview && <ProtectedImage path={filePath(preview.id)} alt={preview.caption ?? preview.filename} className="mx-auto max-h-[75vh] object-contain" />}
       </Modal>
     </div>
   );

@@ -9,6 +9,7 @@ import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { useCompany } from '@/lib/queries';
 import { GlobalSearch } from '@/components/GlobalSearch';
+import { apiUrl } from '@/lib/api';
 
 interface NavItem {
   to: string;
@@ -69,7 +70,7 @@ export function StaffLayout() {
     <nav className="flex h-full flex-col bg-brand-900 text-white/85">
       <Link to="/" className="flex items-center gap-2.5 px-4 py-4">
         {company.data?.hasLogo ? (
-          <img src="/api/public/logo" alt="" className="h-8 max-w-[44px] rounded bg-white object-contain p-0.5" />
+          <img src={apiUrl('/public/logo')} alt="" className="h-8 max-w-[44px] rounded bg-white object-contain p-0.5" />
         ) : (
           <div className="flex size-8 items-center justify-center rounded-lg bg-action-500 text-white">
             <Wrench className="size-4" />

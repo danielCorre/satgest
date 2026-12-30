@@ -1,18 +1,22 @@
 # SATGest · API REST
 
-La aplicación web usa esta misma API, sin endpoints ocultos, así que sirve también para integrar otros sistemas (contabilidad, ERP, tienda online, aplicaciones móviles).
+La aplicación web usa esta misma API, sin endpoints ocultos, así que sirve también para integrar otros sistemas (gestión interna, formularios propios, aplicaciones móviles).
 
 ## Convenciones
 
 - **Base**: todas las rutas cuelgan de `/api`. Intercambian JSON (UTF-8), salvo las subidas de archivos (`multipart/form-data`) y las descargas (PDF, imágenes, Excel y CSV).
 - **Fechas** en ISO 8601 (UTC). Los **importes** son números con 2 decimales y se calculan en el servidor; los totales que envíe un cliente se ignoran.
-- **Identificadores**: cadenas `cuid`. Los números de documento (`SAT-2026-00001`, `PRE-2026-00001`, `F2026-00001`) los asigna el servidor.
+- **Identificadores**: cadenas `cuid`. Los números de documento (`SAT-2026-00001`, `PRE-2026-00001`) los asigna el servidor.
 
 ### Autenticación y CSRF
 
 1. `POST /api/auth/login` con `{ "email", "password" }`. La respuesta trae `{ user, csrfToken }` y deja la cookie de sesión `satgest_sid` (`HttpOnly`, `SameSite=Lax`, y `Secure` si `APP_URL` usa HTTPS).
 2. Envíe la cookie en cada petición. Toda petición que modifique datos (`POST`, `PUT`, `PATCH`, `DELETE`) debe llevar además la cabecera `X-CSRF-Token: <csrfToken>`.
 3. `GET /api/auth/me` devuelve el usuario y el token CSRF de la sesión en curso. `POST /api/auth/logout` cierra la sesión.
+
+**Modo token** (web publicada en otro dominio, como GitHub Pages, o integraciones sin cookies): envíe `X-Auth-Mode: token` en el inicio de sesión. La respuesta incluye entonces `token` y no se crea cookie. Ese token se envía en cada petición como `Authorization: Bearer <token>`. En este modo no hace falta `X-CSRF-Token`, porque el navegador no añade la cabecera por su cuenta. La sesión caduca igual y `POST /api/auth/logout` la invalida.
+
+Los navegadores solo pueden llamar a la API desde el origen de `APP_URL` y los de `CORS_ORIGINS` (CORS con `Authorization`, `X-CSRF-Token` y `X-Auth-Mode` permitidos).
 
 Ejemplo con `curl`:
 
@@ -22,6 +26,16 @@ curl -c cj.txt -H 'Content-Type: application/json' -d '{"email":"admin@su-domini
 
 ```bash
 curl -b cj.txt -H 'X-CSRF-Token: <csrfToken>' -H 'Content-Type: application/json' -d '{"name":"Cliente S.L.","taxId":"B12345674","privacyAccepted":true}' https://sat.su-dominio.es/api/clients
+```
+
+El mismo alta en modo token:
+
+```bash
+curl -H 'X-Auth-Mode: token' -H 'Content-Type: application/json' -d '{"email":"admin@su-dominio.es","password":"…"}' https://satgest-api.onrender.com/api/auth/login
+```
+
+```bash
+curl -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{"name":"Cliente S.L.","taxId":"B12345674","privacyAccepted":true}' https://satgest-api.onrender.com/api/clients
 ```
 
 Reglas de la sesión:
@@ -43,7 +57,6 @@ Algunas comprobaciones se hacen dentro de la ruta:
 
 - En `/api/tickets/:id/…`, el trabajo técnico (ficha, tiempos, materiales, pruebas) exige `tech.work`. Un técnico solo puede trabajar en los tickets que tiene asignados.
 - Los estados del ticket siguen la máquina de estados: cada transición indica qué roles pueden hacerla.
-- Las facturas emitidas no se pueden modificar (`409`).
 
 ### Listados
 
@@ -64,7 +77,7 @@ Respuesta:
 { "items": [ … ], "total": 134, "page": 1, "pages": 6, "pageSize": 25 }
 ```
 
-Los listados de clientes, equipos, tickets, presupuestos, facturas, inventario y auditoría aceptan `export=csv` o `export=xlsx`: devuelven el listado completo con los filtros aplicados, sin paginar.
+Los listados de clientes, equipos, tickets, presupuestos y auditoría aceptan `export=csv` o `export=xlsx`: devuelven el listado completo con los filtros aplicados, sin paginar.
 
 ### Errores
 
@@ -92,6 +105,7 @@ Límites de peticiones por IP:
 |---|---|
 | Inicio de sesión | 20 intentos fallidos cada 15 min |
 | Rutas públicas | 60 peticiones cada 15 min |
+| Envío del formulario de entrada de tickets | 10 envíos por hora |
 | Recuperación de contraseña | 10 peticiones por hora |
 | Resto de la API | 600 peticiones por minuto |
 
@@ -110,7 +124,46 @@ Límites de peticiones por IP:
 
 Estas rutas exigen el número de ticket y el código de seguimiento en cada petición, y tienen su propio límite de peticiones.
 
+### Entrada pública de tickets (sin sesión)
+
+El personal con el permiso `intake.manage` crea enlaces en `/api/intake-links`. Cada enlace tiene un token aleatorio y la dirección pública `APP_URL/entrada/<token>`.
+
+| Ruta | Para qué |
+|---|---|
+| `GET /api/public/intake/:token` | Nombre del formulario, texto de bienvenida, aviso de privacidad y tipos de equipo |
+| `POST /api/public/intake/:token` | Envía una solicitud y devuelve `{ number, trackingCode }` |
+
+Cuerpo del envío:
+
+```json
+{
+  "name": "Lucía Ramos",
+  "phone": "611 222 333",
+  "email": "lucia@example.com",
+  "categoryId": "<id de GET /api/public/intake/:token>",
+  "brand": "HP",
+  "model": "Pavilion 15",
+  "serialNumber": null,
+  "problemDescription": "La pantalla parpadea y se apaga al rato",
+  "accessories": "Cargador",
+  "acceptPrivacy": true
+}
+```
+
+Comportamiento:
+
+- `acceptPrivacy` es obligatorio. El campo `website` debe llegar vacío: es una trampa para envíos automáticos.
+- Se reutiliza la ficha de un cliente solo si coinciden a la vez el correo y el teléfono. Si no, se da de alta una ficha nueva.
+- Se crea el equipo y el ticket en `RECIBIDO`, con el técnico, la prioridad y la sucursal del enlace, y con `intakeLinkId`.
+- Se avisa en la aplicación a recepción, a los responsables y al técnico asignado.
+- Si el remitente indicó un correo, recibe la plantilla `SOLICITUD_RECIBIDA` con el número y el código de seguimiento.
+- Un enlace desactivado, caducado o cuya dirección se ha cambiado responde `404`.
+
+Para listar los tickets llegados por un enlace: `GET /api/tickets?intakeLinkId=<id>`; con `intakeLinkId=any`, los de todos los enlaces.
+
 ## Endpoints
+
+Permiso: el que exige la ruta además de tener sesión (las rutas de personal requieren además un rol de personal).
 
 ### `/auth`
 
@@ -126,6 +179,13 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 | POST | `/api/auth/forgot-password` |  |
 | GET | `/api/auth/token/:token` |  |
 | POST | `/api/auth/reset-password` |  |
+
+### `/public/intake`
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/api/public/intake/:token` |  |
+| POST | `/api/public/intake/:token` |  |
 
 ### `/public`
 
@@ -168,8 +228,6 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 | GET | `/api/portal/quotes/:id/pdf` |  |
 | POST | `/api/portal/quotes/:id/viewed` |  |
 | POST | `/api/portal/quotes/:id/decision` |  |
-| GET | `/api/portal/invoices` |  |
-| GET | `/api/portal/invoices/:id/pdf` |  |
 | PATCH | `/api/portal/preferences` |  |
 
 ### `/users`
@@ -283,7 +341,6 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 | DELETE | `/api/tickets/:id/time/:entryId` | `tech.work` o `tickets.view` |
 | POST | `/api/tickets/:id/materials` | `tech.work` o `tickets.view` |
 | DELETE | `/api/tickets/:id/materials/:materialId` | `tech.work` o `tickets.view` |
-| POST | `/api/tickets/:id/part-requests` | `tech.work` o `tickets.view` |
 
 ### `/workshop`
 
@@ -291,8 +348,6 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 |---|---|---|
 | GET | `/api/workshop/timer` |  |
 | GET | `/api/workshop/summary` |  |
-| GET | `/api/workshop/part-requests` | `tech.work` o `partRequests.manage` o `inventory.view` |
-| PATCH | `/api/workshop/part-requests/:id` | `partRequests.manage` |
 
 ### `/quotes`
 
@@ -309,44 +364,6 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 | DELETE | `/api/quotes/:id` | `quotes.view` + `quotes.create` |
 | GET | `/api/quotes/:id/pdf` | `quotes.view` |
 
-### `/invoices`
-
-| Método | Ruta | Permiso |
-|---|---|---|
-| GET | `/api/invoices` | `invoices.view` |
-| POST | `/api/invoices` | `invoices.view` + `invoices.create` |
-| GET | `/api/invoices/:id` | `invoices.view` |
-| PUT | `/api/invoices/:id` | `invoices.view` + `invoices.create` |
-| DELETE | `/api/invoices/:id` | `invoices.view` + `invoices.create` |
-| POST | `/api/invoices/:id/issue` | `invoices.view` + `invoices.issue` |
-| POST | `/api/invoices/:id/send` | `invoices.view` + `invoices.create` o `invoices.issue` |
-| POST | `/api/invoices/:id/rectify` | `invoices.view` + `invoices.issue` |
-| POST | `/api/invoices/:id/payments` | `invoices.view` + `invoices.payments` |
-| DELETE | `/api/invoices/:id/payments/:paymentId` | `invoices.view` + `invoices.issue` |
-| GET | `/api/invoices/:id/pdf` | `invoices.view` |
-| GET | `/api/invoices/:id/verifactu.xml` | `invoices.view` + `invoices.issue` |
-| POST | `/api/invoices/verifactu/submit` | `invoices.view` + `invoices.issue` |
-
-### `/inventory`
-
-| Método | Ruta | Permiso |
-|---|---|---|
-| GET | `/api/inventory/products` | `inventory.view` |
-| GET | `/api/inventory/categories` | `inventory.view` |
-| GET | `/api/inventory/summary` | `inventory.view` |
-| POST | `/api/inventory/products` | `inventory.manage` |
-| GET | `/api/inventory/products/:id` | `inventory.view` |
-| GET | `/api/inventory/products/:id/serials` | `inventory.view` |
-| PATCH | `/api/inventory/products/:id` | `inventory.manage` |
-| DELETE | `/api/inventory/products/:id` | `inventory.manage` |
-| GET | `/api/inventory/movements` | `inventory.view` |
-| POST | `/api/inventory/movements` | `inventory.movements` |
-| GET | `/api/inventory/suppliers` | `suppliers.view` o `inventory.view` |
-| POST | `/api/inventory/suppliers` | `suppliers.manage` |
-| GET | `/api/inventory/suppliers/:id` | `suppliers.view` o `inventory.view` |
-| PATCH | `/api/inventory/suppliers/:id` | `suppliers.manage` |
-| DELETE | `/api/inventory/suppliers/:id` | `suppliers.manage` |
-
 ### `/warranties`
 
 | Método | Ruta | Permiso |
@@ -354,14 +371,16 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 | GET | `/api/warranties` | `tickets.view` |
 | POST | `/api/warranties/:id/void` | `tickets.qc` o `tickets.update` |
 
-### `/appointments`
+### `/intake-links`
 
 | Método | Ruta | Permiso |
 |---|---|---|
-| GET | `/api/appointments` | `appointments.view` |
-| POST | `/api/appointments` | `appointments.view` + `appointments.manage` |
-| PATCH | `/api/appointments/:id` | `appointments.view` + `appointments.manage` |
-| DELETE | `/api/appointments/:id` | `appointments.view` + `appointments.manage` |
+| GET | `/api/intake-links` | `intake.manage` |
+| POST | `/api/intake-links` | `intake.manage` |
+| PATCH | `/api/intake-links/:id` | `intake.manage` |
+| POST | `/api/intake-links/:id/regenerate` | `intake.manage` |
+| DELETE | `/api/intake-links/:id` | `intake.manage` |
+| GET | `/api/intake-links/:id/qr.svg` | `intake.manage` |
 
 ### `/communications`
 
@@ -381,11 +400,8 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 
 | Método | Ruta | Permiso |
 |---|---|---|
-| GET | `/api/reports/activity.pdf` | `reports.view` o `dashboard.financial` |
-| GET | `/api/reports/billing.pdf` | `reports.view` o `dashboard.financial` + `dashboard.financial` |
-| GET | `/api/reports/inventory.pdf` | `reports.view` o `dashboard.financial` + `inventory.view` |
-| GET | `/api/reports/repairs` | `reports.view` o `dashboard.financial` |
-| GET | `/api/reports/receivables` | `reports.view` o `dashboard.financial` + `dashboard.financial` |
+| GET | `/api/reports/activity.pdf` | `reports.view` |
+| GET | `/api/reports/repairs` | `reports.view` |
 
 ### `/search`
 
@@ -408,4 +424,3 @@ Estas rutas exigen el número de ticket y el código de seguimiento en cada peti
 | POST | `/api/backups` | `backups.manage` |
 | GET | `/api/backups/:id/download` | `backups.manage` |
 | DELETE | `/api/backups/:id` | `backups.manage` |
-

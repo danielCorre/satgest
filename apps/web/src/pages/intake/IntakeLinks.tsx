@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 import { Copy, ExternalLink, Link2, Pencil, Plus, QrCode, RefreshCw, Trash2 } from 'lucide-react';
 import { useConfirm, useToast } from '@/components/feedback';
 import { Alert, Badge, Button, Card, DataTable, EmptyState, ErrorState, Input, Modal, PageHeader, Select, Textarea } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, download } from '@/lib/api';
+import { ProtectedImage } from '@/components/ProtectedImage';
 import { fmtDate, fmtDateTime, toInputDate } from '@/lib/format';
 import { useAction, useForm } from '@/lib/hooks';
 import { PRIORITY } from '@/lib/labels';
@@ -273,6 +274,7 @@ function LinkFormModal({ link, onClose, onSaved }: { link: IntakeLink | null; on
 }
 
 function ShareModal({ link, onClose, onCopy }: { link: IntakeLink; onClose: () => void; onCopy: () => void }) {
+  const toast = useToast();
   return (
     <Modal open onClose={onClose} title={`Compartir «${link.name}»`} size="sm" footer={<Button onClick={onClose}>Cerrar</Button>}>
       <div className="space-y-4">
@@ -284,10 +286,10 @@ function ShareModal({ link, onClose, onCopy }: { link: IntakeLink; onClose: () =
           </Button>
         </div>
         <div className="flex flex-col items-center gap-2 rounded-lg border border-slate-200 p-4">
-          <img src={`/api/intake-links/${link.id}/qr.svg?v=${link.token.slice(0, 6)}`} alt={`Código QR del enlace ${link.name}`} className="size-48" />
-          <a className="link text-sm" href={`/api/intake-links/${link.id}/qr.svg?v=${link.token.slice(0, 6)}`} download={`qr-${link.name}.svg`}>
+          <ProtectedImage path={`/intake-links/${link.id}/qr.svg?v=${link.token.slice(0, 6)}`} alt={`Código QR del enlace ${link.name}`} className="size-48" />
+          <button type="button" className="link text-sm" onClick={() => download(`/intake-links/${link.id}/qr.svg`).catch(toast.error)}>
             Descargar el código QR
-          </a>
+          </button>
         </div>
         <a className="link inline-flex items-center gap-1 text-sm" href={link.url} target="_blank" rel="noreferrer">
           <ExternalLink className="size-4" /> Abrir el formulario

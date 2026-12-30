@@ -1,6 +1,8 @@
 # SATGest · Guía de operación
 
-Instalación, publicación con HTTPS, actualizaciones, copias de seguridad, restauración y mantenimiento.
+Instalación en un servidor propio, publicación con HTTPS, actualizaciones, copias de seguridad, restauración y mantenimiento.
+
+Para publicar la web en GitHub Pages y la API en Render o Railway, siga [DESPLIEGUE.md](DESPLIEGUE.md). Las copias de seguridad, la restauración y las tareas programadas de esta guía se aplican igual.
 
 ## Requisitos
 
@@ -19,7 +21,7 @@ Para un taller pequeño basta un servidor con 2 vCPU, 2 GB de RAM y disco para l
 |---|---|
 | `DATABASE_URL` | Conexión a PostgreSQL (con Compose se construye a partir de `POSTGRES_PASSWORD`) |
 | `DATA_ENCRYPTION_KEY` | Clave AES-256 que cifra los códigos de acceso a los equipos; se genera con `openssl rand -base64 32` |
-| `APP_URL` | URL con la que los usuarios abren la aplicación; se usa en los enlaces de los correos, los QR y la política de cookies |
+| `APP_URL` | URL con la que los usuarios abren la aplicación web (con GitHub Pages, incluida la ruta del repositorio); se usa en los enlaces de los correos, los QR, los enlaces de entrada de tickets, CORS y la política de cookies |
 | `TRUST_PROXY` | Número de proxies inversos delante de la aplicación (normalmente `1`) |
 
 > **Guarde `DATA_ENCRYPTION_KEY` fuera del servidor** (gestor de contraseñas de la empresa).

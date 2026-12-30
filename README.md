@@ -6,27 +6,44 @@ La instalación arranca con el nombre de la fundación (variables `SEED_COMPANY_
 
 Cubre todo el ciclo de una reparación:
 
+- entrada de la solicitud: en el mostrador o desde un **formulario web público**;
 - recepción del equipo con resguardo firmado;
 - diagnóstico y trabajo técnico;
 - presupuesto y aceptación del cliente;
 - reparación, pruebas y control de calidad;
-- entrega con firma;
-- facturación (VeriFactu) y garantía.
+- entrega con firma y garantía.
 
-También incluye inventario, portal del cliente, avisos por correo y WhatsApp, agenda, informes, auditoría y copias de seguridad.
+Es solo ticketing: no incluye facturación, cobros, inventario ni agenda.
 
 | Área | Qué incluye |
 |---|---|
+| Entrada web | Enlaces a un formulario público que cualquier operario puede crear; cada envío crea el ticket al momento, con aviso interno, código QR para el mostrador y caducidad o desactivación |
 | Recepción | Clientes, equipos (12 tipos), alta de tickets `SAT-2026-00001`, resguardo y etiqueta con QR, firma en pantalla, fotos, código de acceso cifrado |
-| Taller | Panel del técnico, 15 estados con historial, diagnóstico, ficha técnica, pruebas, tiempos, materiales, solicitudes de piezas, control de calidad |
-| Presupuestos | Líneas de mano de obra, piezas, materiales, desplazamiento, servicios y descuentos; IVA configurable; PDF y correo; aceptación o rechazo trazado (portal, enlace público o personal) |
-| Facturación | Numeración correlativa por serie, cobros, facturas rectificativas, PDF, registro VeriFactu (huella encadenada, QR y XML) |
-| Inventario | Productos, proveedores, movimientos, alertas de stock mínimo, consumo desde los tickets |
-| Clientes | Portal con sus reparaciones, presupuestos, facturas y mensajes; seguimiento público con nº de ticket + código |
-| Gestión | Panel con KPIs y gráficas, informes PDF, exportación a Excel/CSV, búsqueda global, agenda y citas, garantías |
-| Administración | Usuarios y roles, plantillas de mensajes, datos de empresa y logotipo, auditoría, copias de seguridad, RGPD |
+| Taller | Panel del técnico, 15 estados con historial, diagnóstico, ficha técnica, pruebas, tiempos, materiales utilizados, control de calidad |
+| Presupuestos | Mano de obra, piezas, materiales, desplazamiento, servicios y descuentos; IVA configurable; PDF y correo; aceptación o rechazo trazado (portal, enlace público o personal) |
+| Clientes | Portal con sus reparaciones, presupuestos y mensajes; seguimiento público con nº de ticket + código |
+| Gestión | Panel con indicadores y gráficas, informes PDF, exportación a Excel/CSV, búsqueda global, garantías |
+| Administración | Usuarios y roles, plantillas de mensajes, datos de la fundación y logotipo, auditoría, copias de seguridad, RGPD |
 
 Roles: **Administrador**, **Recepción**, **Técnico**, **Responsable técnico** y **Cliente**. Los permisos se comprueban en el servidor y la interfaz solo muestra lo que cada rol puede usar (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos-rbac)).
+
+## Publicación: web en GitHub Pages + API en un servidor
+
+GitHub Pages solo sirve páginas estáticas, así que el sistema se publica en dos partes:
+
+| Parte | Dónde | Qué hace |
+|---|---|---|
+| Web (`apps/web`) | GitHub Pages, publicada sola en cada cambio de `main` | Interfaz del personal, portal del cliente, seguimiento y formulario de entrada |
+| API (`apps/api`) + PostgreSQL | Un servidor: Render (blueprint `render.yaml` incluido), Railway o un VPS con Docker | Datos, permisos, PDF, correos y tareas programadas |
+
+Pasos resumidos (guía completa en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)):
+
+1. Despliegue la API: en Render, **New → Blueprint** con este repositorio. Indique `APP_URL=https://<usuario>.github.io/satgest` y el almacenamiento S3 para las fotos.
+2. En GitHub, **Settings → Pages → Source: GitHub Actions**.
+3. En **Settings → Secrets and variables → Actions → Variables**, cree `SATGEST_API_URL` con la dirección de la API (por ejemplo `https://satgest-api.onrender.com`).
+4. Ejecute el flujo **Publicar la web en GitHub Pages** (pestaña Actions) o haga un cambio en `main`.
+
+También puede publicarse todo junto en un solo servidor con Docker (siguiente apartado).
 
 ## Tecnología
 
@@ -35,8 +52,8 @@ Roles: **Administrador**, **Recepción**, **Técnico**, **Responsable técnico**
 | Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query, Recharts |
 | Backend | Node.js 22, Express 5, TypeScript, Zod, API REST |
 | Datos | PostgreSQL 16, Prisma 7 |
-| Seguridad | Sesiones en base de datos (cookie `httpOnly`), CSRF, Argon2id, AES-256-GCM |
-| Documentos | PDFKit (resguardos, presupuestos, facturas, informes), códigos QR |
+| Seguridad | Sesiones en base de datos (cookie `httpOnly` + CSRF, o token en cabecera con la web en otro dominio), Argon2id, AES-256-GCM |
+| Documentos | PDFKit (resguardos, presupuestos, informes, justificantes de entrega), códigos QR |
 
 Estructura del repositorio:
 
@@ -44,10 +61,12 @@ Estructura del repositorio:
 apps/api      API REST, tareas programadas, PDFs, integraciones (Prisma en apps/api/prisma)
 apps/web      Aplicación web (personal y portal del cliente)
 docker/       Script de arranque del contenedor
-docs/         Arquitectura, API, integraciones, operación, seguridad y RGPD
+docs/         Arquitectura, API, despliegue, integraciones, operación, seguridad y RGPD
+.github/      Publicación automática de la web en GitHub Pages
+render.yaml   Blueprint de Render para la API y la base de datos
 ```
 
-## Puesta en marcha con Docker (recomendada para producción)
+## Puesta en marcha con Docker (todo en un servidor)
 
 Requisitos: Docker con Compose v2.
 
@@ -158,15 +177,18 @@ Las pruebas aplican las migraciones y el seed sin borrar datos, y cubren:
 - autenticación, bloqueo por intentos y permisos por rol;
 - numeración de tickets y la máquina de estados (control de calidad, entrega);
 - cifrado, revelado auditado y borrado de códigos de acceso;
-- totales de presupuestos y su aceptación pública;
-- cadena VeriFactu (vector oficial de la AEAT), inmutabilidad de facturas emitidas, cobros y rectificativas;
+- totales de presupuestos, la propuesta a partir de la reparación y su aceptación pública;
+- la entrada pública de tickets: creación del ticket, reutilización segura de la ficha del cliente, consentimiento, campo trampa y enlaces desactivados o caducados;
+- la web en otro dominio: CORS y sesión por token;
 - aislamiento entre clientes en el portal;
-- inventario, plantillas de mensajes, conciliación de copias, tareas programadas y anonimización RGPD.
+- plantillas de mensajes, conciliación de copias, tareas programadas y anonimización RGPD;
+- que no queden rutas de facturación, inventario ni agenda.
 
 ## Documentación
 
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): arquitectura, modelo de datos, estados, roles y permisos.
 - [docs/API.md](docs/API.md): convenciones de la API REST y lista de endpoints.
-- [docs/INTEGRACIONES.md](docs/INTEGRACIONES.md): correo (SMTP), WhatsApp Business, VeriFactu, almacenamiento S3 y plantillas de mensajes.
+- [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md): web en GitHub Pages y API en Render, Railway o un VPS.
+- [docs/INTEGRACIONES.md](docs/INTEGRACIONES.md): correo (SMTP), WhatsApp Business, almacenamiento S3 y plantillas de mensajes.
 - [docs/OPERACION.md](docs/OPERACION.md): despliegue, HTTPS, actualizaciones, copias de seguridad y restauración, tareas programadas, registros.
 - [docs/SEGURIDAD_RGPD.md](docs/SEGURIDAD_RGPD.md): medidas de seguridad y de protección de datos.

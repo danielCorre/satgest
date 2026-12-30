@@ -45,8 +45,10 @@ async function startSession(req: Request, res: Response, user: User) {
       expiresAt: new Date(Date.now() + env.SESSION_ABSOLUTE_HOURS * 3600_000),
     },
   });
+  // Modo token: la web está en otro dominio y guardará el token para enviarlo en Authorization.
+  if (req.get('x-auth-mode') === 'token') return { csrfToken, token };
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions());
-  return csrfToken;
+  return { csrfToken, token: undefined };
 }
 
 /** Crea un token de un solo uso (activación de cuenta o restablecimiento) y devuelve el enlace. */
@@ -87,9 +89,9 @@ authRouter.post('/login', loginLimiter, async (req, res) => {
   if (!user.active) throw forbidden('El usuario está desactivado. Contacte con el administrador.');
 
   const updated = await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
-  const csrfToken = await startSession(req, res, updated);
+  const { csrfToken, token } = await startSession(req, res, updated);
   await audit(req, { action: 'LOGIN', entity: 'User', entityId: user.id, actor: updated });
-  res.json({ user: serializeUser(updated), csrfToken });
+  res.json({ user: serializeUser(updated), csrfToken, ...(token ? { token } : {}) });
 });
 
 authRouter.post('/logout', async (req, res) => {

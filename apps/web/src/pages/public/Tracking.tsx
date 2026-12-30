@@ -6,6 +6,7 @@ import { Alert, Button, Input, Loading } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PublicShell } from '@/layouts/PublicShell';
+import { apiUrl } from '@/lib/api';
 
 /** Consulta pública del estado de una reparación con número + código del resguardo. */
 export function TrackingPage() {
@@ -41,7 +42,7 @@ export function TrackingPage() {
           <ClientTicketView
             ticket={q.data}
             actions={{
-              quotePdfUrl: (id) => `/api/public/track/quotes/${id}/pdf?number=${encodeURIComponent(creds.number)}&code=${encodeURIComponent(creds.code)}`,
+              openQuotePdf: (id) => window.open(apiUrl(`/public/track/quotes/${id}/pdf?number=${encodeURIComponent(creds.number)}&code=${encodeURIComponent(creds.code)}`), '_blank', 'noopener'),
               decide: async (id, payload) => {
                 await api.post(`/public/track/quotes/${id}/decision`, { ...creds, ...payload });
                 await refresh();

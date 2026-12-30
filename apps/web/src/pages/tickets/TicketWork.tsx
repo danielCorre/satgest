@@ -5,7 +5,7 @@ import { Badge, Button, Card, DataTable, EmptyState, Input, Modal, Textarea } fr
 import { api } from '@/lib/api';
 import { useAuth, useUser } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMoney } from '@/lib/format';
-import { clean, useAction, useForm } from '@/lib/hooks';
+import { clean, useAction, useForm, useOpenDocument } from '@/lib/hooks';
 import type { TicketDetail } from './types';
 
 const inv = (id: string) => [['ticket', id], ['timer'], ['workshop']];
@@ -46,6 +46,7 @@ const REPORT_FIELDS: [keyof NonNullable<TicketDetail['technicalReport']>, string
 ];
 
 function ReportForm({ ticket: t, canWork }: { ticket: TicketDetail; canWork: boolean }) {
+  const openDoc = useOpenDocument();
   const initial = Object.fromEntries(REPORT_FIELDS.map(([k]) => [k, (t.technicalReport?.[k] as string | null) ?? ''])) as Record<string, string>;
   const [values, setValues] = useState(initial);
   const dirty = REPORT_FIELDS.some(([k]) => (values[k] ?? '') !== (initial[k] ?? ''));
@@ -61,9 +62,9 @@ function ReportForm({ ticket: t, canWork }: { ticket: TicketDetail; canWork: boo
               Actualizada por {t.technicalReport.updatedBy.name} · {fmtDateTime(t.technicalReport.updatedAt)}
             </span>
           )}
-          <a href={`/api/tickets/${t.id}/report.pdf`} target="_blank" rel="noreferrer">
-            <Button size="sm">Informe PDF</Button>
-          </a>
+          <Button size="sm" onClick={() => openDoc(`/tickets/${t.id}/report.pdf`)}>
+            Informe PDF
+          </Button>
           {canWork && (
             <Button size="sm" variant="primary" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()}>
               Guardar ficha

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useToast } from '@/components/feedback';
-import { ApiError } from './api';
+import { ApiError, openDocument, type Query } from './api';
 
 /**
  * Mutación con gestión de errores estándar: muestra el mensaje de la API, guarda los
@@ -65,4 +65,12 @@ export function clean<T extends Record<string, unknown>>(obj: T): T {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) out[k] = v === '' ? null : v;
   return out as T;
+}
+
+/** Abre en una pestaña nueva un documento protegido de la API (PDF) y avisa si falla. */
+export function useOpenDocument() {
+  const toast = useToast();
+  return (path: string, params?: Query) => {
+    openDocument(path, params).catch((e) => toast.error(e));
+  };
 }

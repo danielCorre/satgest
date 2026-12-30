@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { useAction, useUrlFilters } from '@/lib/hooks';
 import { MESSAGE_CHANNEL } from '@/lib/labels';
 import { useBranches, useCategories, useDepartments, useSettings, useTaxRates, type Branch, type Category, type Department, type TaxRate } from '@/lib/queries';
+import { apiUrl } from '@/lib/api';
 
 type Tab = 'empresa' | 'taller' | 'presupuestos' | 'categorias' | 'organizacion' | 'notificaciones' | 'integraciones';
 
@@ -214,7 +215,7 @@ function CompanyTab() {
       />
       <Card title="Logotipo">
         <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50">
-          {logoId ? <img src={`/api/public/logo?v=${logoId}`} alt="Logotipo de la empresa" className="max-h-28 max-w-full object-contain" /> : <span className="text-sm text-slate-400">Sin logotipo</span>}
+          {logoId ? <img src={apiUrl(`/public/logo?v=${logoId}`)} alt="Logotipo de la empresa" className="max-h-28 max-w-full object-contain" /> : <span className="text-sm text-slate-400">Sin logotipo</span>}
         </div>
         <input
           ref={fileRef}

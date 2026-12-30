@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import express, { Router } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import { cors } from './middleware/cors.js';
 import { prisma } from './lib/prisma.js';
 import { csrfProtection, loadSession, requireAuth, requireStaff } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
@@ -52,8 +53,11 @@ export function createApp() {
       strictTransportSecurity: env.https,
       crossOriginOpenerPolicy: env.https,
       crossOriginEmbedderPolicy: false,
+      // Si la web se publica aparte (GitHub Pages), el logotipo público debe poder mostrarse desde allí.
+      crossOriginResourcePolicy: { policy: env.SERVE_WEB ? 'same-origin' : 'cross-origin' },
     }),
   );
+  app.use(cors);
   app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
 

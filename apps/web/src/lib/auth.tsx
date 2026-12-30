@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, onUnauthorized, setCsrfToken } from './api';
+import { api, ApiError, onUnauthorized, setCsrfToken, setSessionToken } from './api';
 import type { Role } from './labels';
 
 export interface SessionUser {
@@ -44,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) console.error(e);
       setCsrfToken(null);
+      if (e instanceof ApiError && e.status === 401) setSessionToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -57,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const off = onUnauthorized(() => {
       setCsrfToken(null);
+      setSessionToken(null);
       setUser(null);
       qc.clear();
     });
@@ -67,7 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const login = async (email: string, password: string) => {
-    const r = await api.post<{ user: SessionUser; csrfToken: string }>('/auth/login', { email, password });
+    const r = await api.post<{ user: SessionUser; csrfToken: string; token?: string }>('/auth/login', { email, password });
+    setSessionToken(r.token);
     setCsrfToken(r.csrfToken);
     qc.clear();
     setUser(r.user);
@@ -79,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.post('/auth/logout');
     } finally {
       setCsrfToken(null);
+      setSessionToken(null);
       setUser(null);
       qc.clear();
     }

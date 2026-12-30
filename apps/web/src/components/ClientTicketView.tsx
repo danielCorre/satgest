@@ -3,7 +3,8 @@ import { Check, CircleCheck, Download, FileText, MessageSquare, ShieldCheck } fr
 import { useState } from 'react';
 import { fmtDate, fmtDateTime, fmtMoney, fmtQty } from '@/lib/format';
 import { QUOTE_STATUS, QUOTE_STATUS_TONE, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
-import { fileUrl } from '@/lib/api';
+import { filePath, openDocument } from '@/lib/api';
+import { ProtectedImage } from '@/components/ProtectedImage';
 import { Alert, Badge, Button, Card, Checkbox, DefinitionList, Input, Modal, Textarea } from './ui';
 
 export interface PublicTicket {
@@ -53,7 +54,8 @@ const STAGES: { label: string; statuses: TicketStatus[] }[] = [
 ];
 
 export interface ClientActions {
-  quotePdfUrl: (quoteId: string) => string;
+  /** Abre el PDF del presupuesto (con la sesión o con el número y código de seguimiento). */
+  openQuotePdf: (quoteId: string) => void;
   decide: (quoteId: string, payload: { decision: 'APROBADO' | 'RECHAZADO'; name: string; comment: string | null; accept: boolean }) => Promise<unknown>;
   sendMessage: (body: string) => Promise<unknown>;
   showPhotos?: boolean;
@@ -189,10 +191,10 @@ export function ClientTicketView({ ticket: t, actions }: { ticket: PublicTicket;
         <Card title="Fotografías">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {photos.map((p) => (
-              <a key={p.id} href={fileUrl(p.id)} target="_blank" rel="noreferrer" className="group block overflow-hidden rounded-md border border-slate-200">
-                <img src={fileUrl(p.id)} alt={p.caption ?? p.filename} className="aspect-square w-full object-cover group-hover:opacity-90" loading="lazy" />
+              <button key={p.id} type="button" onClick={() => openDocument(filePath(p.id)).catch(() => undefined)} className="group block overflow-hidden rounded-md border border-slate-200 text-left">
+                <ProtectedImage path={filePath(p.id)} alt={p.caption ?? p.filename} className="aspect-square w-full object-cover group-hover:opacity-90" loading="lazy" />
                 {p.caption && <p className="truncate px-2 py-1 text-xs text-slate-600">{p.caption}</p>}
-              </a>
+              </button>
             ))}
           </div>
         </Card>
@@ -292,11 +294,9 @@ function QuoteBlock({ quote: q, actions }: { quote: PublicTicket['quotes'][numbe
       </div>
       {q.notes && <p className="border-t border-slate-100 px-3 py-2 text-sm whitespace-pre-line text-slate-600">{q.notes}</p>}
       <div className="flex flex-wrap gap-2 border-t border-slate-100 px-3 py-2">
-        <a href={actions.quotePdfUrl(q.id)} target="_blank" rel="noreferrer">
-          <Button size="sm" icon={<Download className="size-4" />}>
-            Ver PDF
-          </Button>
-        </a>
+        <Button size="sm" icon={<Download className="size-4" />} onClick={() => actions.openQuotePdf(q.id)}>
+          Ver PDF
+        </Button>
         {pending && (
           <>
             <Button size="sm" variant="success" icon={<Check className="size-4" />} onClick={() => setMode('APROBADO')}>

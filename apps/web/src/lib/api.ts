@@ -1,7 +1,41 @@
 /**
- * Cliente HTTP de la API REST. La sesión viaja en una cookie httpOnly; las peticiones
- * que modifican datos llevan además la cabecera X-CSRF-Token de la sesión.
+ * Cliente HTTP de la API REST.
+ *
+ * - Misma web y API (o mismo sitio): la sesión viaja en una cookie httpOnly y las peticiones
+ *   que modifican datos llevan además la cabecera X-CSRF-Token.
+ * - Web en otro dominio (GitHub Pages, VITE_API_URL): los navegadores bloquean las cookies de
+ *   terceros, así que la sesión se guarda en este navegador y se envía en «Authorization: Bearer».
  */
+const API_ORIGIN = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').trim().replace(/\/+$/, '');
+/** Prefijo de todas las rutas de la API. */
+export const API_BASE = `${API_ORIGIN}/api`;
+const crossOrigin = !!API_ORIGIN && (typeof window === 'undefined' || new URL(API_ORIGIN, window.location.href).origin !== window.location.origin);
+const AUTH_MODE: 'cookie' | 'token' = ((import.meta.env.VITE_AUTH_MODE as string | undefined) ?? (crossOrigin ? 'token' : 'cookie')) === 'token' ? 'token' : 'cookie';
+const TOKEN_KEY = 'satgest_session';
+/** Cómo viaja la sesión: cookie (misma web) o token en cabecera (web en otro dominio). */
+export const authMode = AUTH_MODE;
+
+/** URL absoluta de una ruta de la API (para recursos públicos como el logotipo). */
+export const apiUrl = (path: string) => `${API_BASE}${path}`;
+
+let sessionToken: string | null = AUTH_MODE === 'token' ? localStorage.getItem(TOKEN_KEY) : null;
+export const setSessionToken = (t: string | null | undefined) => {
+  if (AUTH_MODE !== 'token') return;
+  sessionToken = t ?? null;
+  if (sessionToken) localStorage.setItem(TOKEN_KEY, sessionToken);
+  else localStorage.removeItem(TOKEN_KEY);
+};
+
+function authHeaders(): Record<string, string> {
+  const h: Record<string, string> = {};
+  if (AUTH_MODE === 'token') {
+    h['X-Auth-Mode'] = 'token';
+    if (sessionToken) h.Authorization = `Bearer ${sessionToken}`;
+  }
+  return h;
+}
+const credentials: RequestCredentials = crossOrigin ? 'include' : 'same-origin';
+
 let csrfToken: string | null = null;
 export const setCsrfToken = (t: string | null) => {
   csrfToken = t;
@@ -40,14 +74,14 @@ export function qs(params?: Query) {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, opts: { silent401?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() };
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
-    credentials: 'same-origin',
+    credentials,
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
@@ -75,31 +109,54 @@ export const api = {
   },
 };
 
-/** URL de un fichero protegido (fotos, firmas): se sirve con la cookie de sesión. */
-export const fileUrl = (id: string) => `/api/files/${id}`;
+/** Ruta (relativa a la API) de un fichero protegido: fotos, firmas, documentos adjuntos. */
+export const filePath = (id: string) => `/files/${id}`;
+
+/** Descarga con la sesión un recurso protegido y devuelve su contenido. */
+export async function fetchBlob(path: string, params?: Query): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${API_BASE}${path}${qs(params)}`, { credentials, headers: authHeaders() });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) unauthorizedListeners.forEach((fn) => fn());
+    throw new ApiError(res.status, data?.error?.message ?? 'No se pudo obtener el documento');
+  }
+  const blob = await res.blob();
+  const cd = res.headers.get('content-disposition') ?? '';
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd);
+  return { blob, filename: decodeURIComponent(match?.[1] ?? match?.[2] ?? 'documento') };
+}
 
 /**
  * Descarga un documento generado por la API (PDF, Excel, CSV) respetando la sesión.
  * Si `open` es true, los PDF se abren en una pestaña nueva para imprimir.
  */
 export async function download(path: string, params?: Query, open = false) {
-  const res = await fetch(`/api${path}${qs(params)}`, { credentials: 'same-origin' });
-  if (!res.ok) {
-    const data = await res.json().catch(() => null);
-    throw new ApiError(res.status, data?.error?.message ?? 'No se pudo generar el documento');
+  // La pestaña se abre antes de la descarga para que el navegador no la bloquee como ventana emergente.
+  const tab = open ? window.open('', '_blank') : null;
+  try {
+    const { blob, filename } = await fetchBlob(path, params);
+    const url = URL.createObjectURL(blob);
+    const viewable = blob.type === 'application/pdf' || blob.type.startsWith('image/') || blob.type === 'text/plain';
+    if (tab && viewable) tab.location.href = url;
+    else {
+      tab?.close();
+      triggerDownload(url, filename);
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    tab?.close();
+    throw e;
   }
-  const blob = await res.blob();
-  const cd = res.headers.get('content-disposition') ?? '';
-  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd);
-  const filename = decodeURIComponent(match?.[1] ?? match?.[2] ?? 'documento');
-  const url = URL.createObjectURL(blob);
-  if (open && blob.type === 'application/pdf') {
-    const w = window.open(url, '_blank');
-    if (!w) triggerDownload(url, filename);
-  } else {
-    triggerDownload(url, filename);
+}
+
+/** Abre en una pestaña nueva un documento protegido (PDF, imagen) usando la sesión. */
+export async function openDocument(path: string, params?: Query) {
+  // Con cookie de sesión el navegador puede abrir directamente la dirección de la API.
+  if (AUTH_MODE === 'cookie') {
+    window.open(`${API_BASE}${path}${qs(params)}`, '_blank', 'noopener');
+    return;
   }
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return download(path, params, true);
 }
 
 function triggerDownload(url: string, filename: string) {

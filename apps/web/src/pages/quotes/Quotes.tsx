@@ -9,7 +9,7 @@ import { Alert, Badge, Button, Card, Checkbox, DataTable, DefinitionList, ErrorS
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMoney, fmtQty, toInputDate } from '@/lib/format';
-import { useAction, useUrlFilters } from '@/lib/hooks';
+import { useAction, useUrlFilters, useOpenDocument } from '@/lib/hooks';
 import { DECISION_CHANNEL, LINE_TYPE, QUOTE_EVENT, QUOTE_STATUS, QUOTE_STATUS_TONE, options } from '@/lib/labels';
 import { useSettings } from '@/lib/queries';
 
@@ -172,6 +172,7 @@ interface QuoteDetail {
 }
 
 export function QuoteDetailPage() {
+  const openDoc = useOpenDocument();
   const { id } = useParams();
   const { can } = useAuth();
   const navigate = useNavigate();
@@ -237,9 +238,9 @@ export function QuoteDetailPage() {
         subtitle={`${quote.client.name} · creado el ${fmtDate(quote.createdAt)} por ${quote.createdBy.name}`}
         actions={
           <>
-            <a href={`/api/quotes/${quote.id}/pdf`} target="_blank" rel="noreferrer">
-              <Button icon={<FileText className="size-4" />}>PDF</Button>
-            </a>
+            <Button icon={<FileText className="size-4" />} onClick={() => openDoc(`/quotes/${quote.id}/pdf`)}>
+              PDF
+            </Button>
             {can('quotes.create') && (
               <Button icon={<Copy className="size-4" />} loading={duplicate.isPending} onClick={() => duplicate.mutate()}>
                 Duplicar

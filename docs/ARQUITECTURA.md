@@ -9,12 +9,13 @@ de sistemas informáticos y electrónicos.
 ┌──────────────────────────────┐        ┌──────────────────────────────────────────┐
 │  Frontend (apps/web)         │  HTTPS │  Backend API REST (apps/api)             │
 │  React 19 + Vite + Tailwind  │ ─────► │  Node.js 22 + Express 5 + TypeScript     │
-│  ─ Panel administración      │  JSON  │  ─ Autenticación por sesión (cookie)     │
-│  ─ Recepción / atención      │ cookie │  ─ RBAC (roles + permisos) en cada ruta  │
+│  ─ Panel administración      │  JSON  │  ─ Sesión: cookie o token en cabecera    │
+│  ─ Recepción / atención      │        │  ─ RBAC (roles + permisos) en cada ruta  │
 │  ─ Taller (técnicos)         │        │  ─ Validación de entrada con Zod         │
 │  ─ Seguimiento (kanban)      │        │  ─ Generación PDF / QR / Excel / CSV     │
 │  ─ Portal del cliente        │        │  ─ Notificaciones (email, app, WhatsApp) │
 │  ─ Consulta pública          │        │  ─ Planificador de tareas internas       │
+│  ─ Formulario de entrada     │        │                                          │
 └──────────────────────────────┘        │  ─ Auditoría y copias de seguridad       │
                                         └───────────────┬──────────────┬───────────┘
                                                         │ Prisma 7     │ Storage driver
@@ -27,10 +28,12 @@ de sistemas informáticos y electrónicos.
 ```
 
 * **Frontend, backend y base de datos separados.** El frontend es una SPA que solo habla con la API
-  (`/api/*`). En producción la API puede servir el frontend compilado (un único contenedor) o
-  ponerse detrás de un proxy inverso (Nginx, Traefik).
+  (`/api/*`). Se puede publicar de tres formas:
+  * en GitHub Pages, con la API en otro servidor (`VITE_API_URL`; ver `docs/DESPLIEGUE.md`);
+  * servida por la propia API, en un único contenedor;
+  * tras un proxy inverso (Nginx, Traefik).
 * **API REST versionable** (`/api/...`) documentada en `docs/API.md`, apta para integraciones
-  futuras (contabilidad, ERP, tienda online, app móvil).
+  futuras (formularios propios, gestión interna, app móvil).
 * **Base de datos única** compartida por todos los módulos con integridad referencial.
 * **Monorepo** con `npm workspaces`: `apps/api` y `apps/web`.
 
@@ -49,24 +52,24 @@ apps/api/
       crypto.ts               Cifrado AES-256-GCM, tokens, hashes
       password.ts             Argon2id
       money.ts                Cálculo de importes en céntimos (sin errores de coma flotante)
-      numbering.ts            Contadores correlativos atómicos (tickets, presupuestos, facturas)
+      numbering.ts            Contadores correlativos atómicos (tickets, presupuestos, clientes)
       storage/                Almacenamiento privado (driver local y S3)
-      pdf/                    Documentos PDF (resguardo, etiqueta, presupuesto, factura, informes)
+      pdf/                    Documentos PDF (resguardo, etiqueta, presupuesto, entrega, informes)
       mailer.ts, whatsapp.ts  Canales de comunicación
       audit.ts                Registro de auditoría
       export.ts               Exportación Excel/CSV
-    middleware/               Sesión, CSRF, RBAC, errores, límites de peticiones
+    middleware/               Sesión, CSRF, CORS, RBAC, errores, límites de peticiones
     modules/<módulo>/         Rutas + servicios por dominio
       auth, users, branches, settings, clients, devices, tickets, technical,
-      quotes, inventory, invoices, notifications, portal, public, dashboard,
-      reports, search, appointments, warranties, audit, backups, files
+      quotes, intake, notifications, portal, public, dashboard, reports,
+      search, warranties, communications, audit, backups, files
     jobs/scheduler.ts         Tareas periódicas (caducidad de presupuestos, retrasos,
                               borrado de códigos de acceso, reintento de envíos, copias)
 ```
 
 Cada módulo expone un `Router` de Express. Las rutas declaran el permiso necesario
 (`requirePermission('tickets.update')`) y validan cuerpo y parámetros con Zod antes de llegar
-al servicio. La lógica de negocio (máquina de estados, totales, numeración, stock) vive en los
+al servicio. La lógica de negocio (máquina de estados, totales, numeración) vive en los
 servicios, nunca en el frontend.
 
 ## 3. Frontend: estructura
@@ -100,20 +103,15 @@ apps/web/src/
 | Reparaciones: ver                           | todas | todas | asignadas y sin asignar | todas | propias |
 | Reparaciones: crear, editar, cancelar       | ✔ | ✔ |   | ✔ |   |
 | Asignar técnicos                            | ✔ |   |   | ✔ |   |
-| Trabajo técnico (ficha, tiempos, materiales, pruebas, solicitudes de repuestos) | ✔ |   | asignadas | ✔ |   |
+| Entrada web: crear y gestionar enlaces      | ✔ | ✔ | ✔ | ✔ |   |
+| Trabajo técnico (ficha, tiempos, materiales, pruebas) | ✔ |   | asignadas | ✔ |   |
 | Control de calidad                          | ✔ |   |   | ✔ |   |
 | Código de acceso del equipo: consultar      | ✔ | ✔ | solo si es el asignado | ✔ |   |
 | Entrega con firma                           | ✔ | ✔ |   | ✔ |   |
 | Presupuestos: crear borrador                | ✔ | ✔ | ✔ | ✔ |   |
 | Presupuestos: enviar y registrar decisión   | ✔ | ✔ |   | ✔ | aprobar / rechazar los suyos |
-| Facturas: ver, crear borrador, cobros       | ✔ | ✔ |   |   | descargar las suyas |
-| Facturas: emitir, rectificar, anular cobros | ✔ |   |   |   |   |
-| Inventario y proveedores: ver               | ✔ | ✔ | ✔ | ✔ |   |
-| Inventario: productos, movimientos, proveedores, solicitudes | ✔ |   |   | ✔ |   |
-| Agenda: ver                                 | ✔ | ✔ | ✔ | ✔ |   |
-| Agenda: gestionar citas                     | ✔ | ✔ |   | ✔ |   |
 | Registro de comunicaciones                  | ✔ | ✔ |   | ✔ |   |
-| Panel de control                            | completo (con datos económicos) | operativo | operativo | operativo |   |
+| Panel de control                            | ✔ | ✔ | sus reparaciones | ✔ |   |
 | Informes                                    | ✔ |   |   | ✔ |   |
 | Usuarios, configuración, plantillas, auditoría, copias | ✔ |   |   |   |   |
 
@@ -161,7 +159,6 @@ erDiagram
   Client ||--o{ Device : "posee"
   Client ||--o{ Ticket : "abre"
   Client ||--o{ Quote : ""
-  Client ||--o{ Invoice : ""
   Client ||--o{ User : "acceso portal"
   DeviceCategory ||--o{ Device : "clasifica"
   Device ||--o{ Ticket : "intervenciones"
@@ -173,60 +170,44 @@ erDiagram
   Ticket ||--o{ TicketTest : "pruebas"
   Ticket ||--o{ TimeEntry : "horas"
   Ticket ||--o{ TicketMaterial : "materiales"
-  Ticket ||--o{ PartRequest : "solicitudes de repuestos"
   Ticket ||--o{ Attachment : "fotos/documentos/firmas"
   Ticket ||--o{ TicketMessage : "mensajes con cliente"
   Ticket ||--o{ Quote : ""
-  Ticket ||--o{ Invoice : ""
   Ticket ||--o| Warranty : "genera"
   Warranty ||--o{ Ticket : "reclamaciones"
   Quote ||--o{ QuoteLine : ""
   Quote ||--o{ QuoteEvent : "trazabilidad"
-  Invoice ||--o{ InvoiceLine : ""
-  Invoice ||--o{ Payment : "cobros"
-  Invoice ||--o| Invoice : "rectifica"
-  Product ||--o{ StockMovement : ""
-  Product ||--o{ ProductSerial : "números de serie"
-  Product ||--o{ TicketMaterial : ""
-  Supplier ||--o{ Product : "proveedor habitual"
-  Supplier ||--o{ StockMovement : "entradas"
-  Supplier ||--o{ PartRequest : ""
+  IntakeLink ||--o{ Ticket : "solicitudes web"
+  User ||--o{ IntakeLink : "crea"
   User ||--o{ Session : ""
   User ||--o{ Notification : "avisos en app"
   User ||--o{ AuditLog : ""
   Client ||--o{ OutboundMessage : "comunicaciones"
   MessageTemplate ||--o{ OutboundMessage : ""
-  Appointment }o--|| User : "técnico"
-  Appointment }o--o| Client : ""
-  Appointment }o--o| Ticket : ""
 ```
 
 ### Entidades principales
 
 | Entidad | Descripción | Claves y relaciones |
 |---|---|---|
-| `CompanySettings` | Datos de empresa, logotipo, IVA por defecto, series, textos legales, etiquetas, retención de datos | Registro único (id = 1) |
-| `Branch` / `Department` | Sucursales y departamentos técnicos (multisede) | Usuarios, clientes, tickets y citas referencian la sucursal |
+| `CompanySettings` | Datos de la entidad, logotipo, IVA por defecto, precio hora para presupuestos, textos legales, etiquetas, retención de datos | Registro único (id = 1) |
+| `Branch` / `Department` | Sucursales y departamentos técnicos (multisede) | Usuarios, clientes, tickets y enlaces de entrada referencian la sucursal |
 | `User` | Personal y usuarios del portal (rol `CLIENTE` con `clientId`) | Contraseña Argon2id, bloqueo por intentos, sesiones |
 | `Session` / `UserToken` | Sesiones de servidor (token aleatorio, solo se guarda su hash SHA-256) y tokens de activación/restablecimiento | Expiración por inactividad y absoluta, revocables |
-| `Client` | Cliente particular o empresa, nº automático `CLI-000001` | Equipos, tickets, presupuestos, facturas, citas, garantías |
+| `Client` | Cliente particular o empresa, nº automático `CLI-000001` | Equipos, tickets, presupuestos, garantías |
 | `DeviceCategory` | Tipos de dispositivo configurables | — |
-| `Device` | Ficha del equipo (nº serie, marca, modelo, inventario, estado físico, accesorios, fotos) | Pertenece a un cliente; historial = tickets |
-| `Ticket` | Orden de reparación `SAT-AAAA-NNNNN` | Cliente, equipo, técnico, sucursal, estado, prioridad, código de acceso cifrado, código de seguimiento |
+| `Device` | Ficha del equipo (nº de serie, marca, modelo, nº de inventario interno, estado físico, accesorios, fotos) | Pertenece a un cliente; historial = tickets |
+| `Ticket` | Orden de reparación `SAT-AAAA-NNNNN` | Cliente, equipo, técnico, sucursal, estado, prioridad, código de acceso cifrado, código de seguimiento, enlace de entrada de origen |
 | `TicketStatusHistory` | Registro inmutable de cambios de estado | Usuario + fecha + comentario |
 | `TicketActivity` | Línea de tiempo de actuaciones (públicas o internas) | — |
 | `TechnicalReport` | Ficha técnica: problema, causa, diagnóstico, solución, componentes, pruebas, resultado, recomendaciones | 1:1 con ticket |
 | `TicketTest` | Pruebas de funcionamiento con resultado OK/KO | — |
-| `TimeEntry` | Partes de horas (cronómetro o manual), facturables o no | Técnico |
-| `TicketMaterial` | Materiales y repuestos consumidos | Genera movimiento de stock |
-| `PartRequest` | Solicitudes de repuestos (solicitado → pedido → recibido) | Proveedor, producto |
+| `TimeEntry` | Partes de horas (cronómetro o manual) | Técnico |
+| `TicketMaterial` | Materiales y piezas utilizados (texto libre, cantidad y precio orientativo para el presupuesto) | Usuario que lo añade |
 | `Attachment` | Fotos de entrada/salida/técnicas, documentos, firmas, logotipo | Almacenamiento privado, acceso controlado |
 | `Quote` / `QuoteLine` / `QuoteEvent` | Presupuestos `PRE-AAAA-NNNNN`, líneas, trazabilidad de envío/visualización/decisión (fecha, IP, canal, firmante) | Cliente, ticket |
-| `Invoice` / `InvoiceLine` / `Payment` | Facturas con serie y numeración correlativa sin huecos, inalterables una vez emitidas, cadena de huellas (VeriFactu), cobros | Cliente (con copia fiscal), ticket, presupuesto, factura rectificada |
-| `Product` / `ProductSerial` / `StockMovement` | Inventario, números de serie, movimientos con stock resultante | Proveedor |
-| `Supplier` | Proveedores | — |
+| `IntakeLink` | Enlace al formulario público de entrada: token aleatorio, nombre, texto de bienvenida, técnico y prioridad por defecto, caducidad, activo | Creador, sucursal; tickets recibidos |
 | `Warranty` | Garantía de reparación (inicio, fin, condiciones) | Ticket origen, equipo, cliente; reclamaciones = tickets de garantía |
-| `Appointment` | Agenda de técnicos y citas | Técnico, cliente, ticket, sucursal |
 | `Notification` | Avisos internos en la aplicación | Usuario |
 | `MessageTemplate` / `OutboundMessage` | Plantillas por evento y canal; registro de cada comunicación enviada (estado, error, reintentos) | Cliente, ticket |
 | `TicketMessage` | Conversación cliente ↔ SAT desde el portal | Ticket |
@@ -241,9 +222,9 @@ erDiagram
   con redondeo por línea, desglose de IVA por tipo y descuentos por línea y global.
 * **Numeración correlativa**: tabla `Counter` incrementada con `INSERT ... ON CONFLICT DO UPDATE`
   dentro de la misma transacción que crea el documento → sin duplicados ni huecos.
-* **Facturas inalterables**: un borrador puede editarse; al emitir se asigna número, se congela
-  una copia de los datos fiscales del cliente y se calcula la huella encadenada (SHA-256, formato
-  VeriFactu). Las correcciones se hacen con facturas rectificativas.
+* **Entrada pública de tickets**: el token del enlace solo permite enviar solicitudes, nunca leer
+  datos. La ficha de un cliente existente solo se reutiliza si coinciden correo y teléfono; el
+  formulario exige consentimiento, lleva un campo trampa y un límite de envíos por IP.
 * **Datos sensibles**: los códigos de acceso a dispositivos se cifran con AES-256-GCM (clave en
   `DATA_ENCRYPTION_KEY`), solo se muestran a roles autorizados, cada visualización se audita y se
   eliminan automáticamente tras la entrega (plazo configurable).
@@ -251,6 +232,8 @@ erDiagram
   Las fotos se reorientan y se eliminan sus metadatos EXIF (geolocalización).
 * **Sesiones**: cookie `HttpOnly`, `SameSite=Lax`, y `Secure` (junto con HSTS) cuando `APP_URL` usa HTTPS;
   token CSRF por sesión en cabecera `X-CSRF-Token` para cualquier petición que modifique datos.
+  Con la web en otro dominio (GitHub Pages) el mismo token de sesión viaja en
+  `Authorization: Bearer`, sin cookie ni CSRF, y la API limita los orígenes con CORS.
 * **Escalabilidad**: API sin estado (sesiones en BD) → varias instancias tras un balanceador;
   almacenamiento S3 compatible; índices en búsquedas frecuentes; paginación en todos los listados;
   modelo preparado para sucursales, departamentos y clientes empresariales con varios usuarios.
@@ -264,8 +247,8 @@ erDiagram
 | 3 | Tickets y órdenes de reparación | `modules/tickets` |
 | 4 | Gestión técnica y asignación | `modules/technical` |
 | 5 | Presupuestos y aprobaciones | `modules/quotes` |
-| 6 | Inventario y proveedores | `modules/inventory` |
+| 6 | Entrada pública de tickets | `modules/intake` |
 | 7 | Notificaciones y portal del cliente | `modules/notifications`, `modules/portal`, `modules/public` |
-| 8 | Facturación y PDF | `modules/invoices`, `lib/pdf` |
+| 8 | Documentos PDF | `lib/pdf` |
 | 9 | Dashboard, estadísticas e informes | `modules/dashboard`, `modules/reports` |
 | 10 | Seguridad, pruebas y optimización | `middleware/`, `apps/api/tests/` (Vitest + Supertest) |

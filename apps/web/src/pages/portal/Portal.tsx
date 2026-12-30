@@ -6,6 +6,7 @@ import { Alert, Badge, Card, DataTable, EmptyState, ErrorState, Loading, PageHea
 import { api } from '@/lib/api';
 import { fmtDate, fmtMoney } from '@/lib/format';
 import { QUOTE_STATUS, QUOTE_STATUS_TONE, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
+import { useOpenDocument } from '@/lib/hooks';
 
 interface Summary {
   client: { id: string; code: string; name: string; email: string | null; phone: string | null; preferredChannel: string; marketingConsent: boolean };
@@ -103,6 +104,7 @@ export function PortalTickets() {
 }
 
 export function PortalTicketDetail() {
+  const openDoc = useOpenDocument();
   const { id = '' } = useParams();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['portal', 'ticket', id], queryFn: () => api.get<PublicTicket>(`/portal/tickets/${id}`) });
@@ -118,7 +120,7 @@ export function PortalTicketDetail() {
         ticket={q.data!}
         actions={{
           showPhotos: true,
-          quotePdfUrl: (qid) => `/api/portal/quotes/${qid}/pdf`,
+          openQuotePdf: (qid) => openDoc(`/portal/quotes/${qid}/pdf`),
           decide: async (qid, payload) => {
             await api.post(`/portal/quotes/${qid}/decision`, payload);
             await refresh();
@@ -143,6 +145,7 @@ interface PortalQuote {
   ticket: { id: string; number: string } | null;
 }
 export function PortalQuotes() {
+  const openDoc = useOpenDocument();
   const q = useQuery({ queryKey: ['portal', 'quotes'], queryFn: () => api.get<PortalQuote[]>('/portal/quotes') });
   const navigate = useNavigate();
   return (
@@ -166,9 +169,16 @@ export function PortalQuotes() {
               header: '',
               align: 'right',
               cell: (r) => (
-                <a href={`/api/portal/quotes/${r.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 link">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDoc(`/portal/quotes/${r.id}/pdf`);
+                  }}
+                  className="inline-flex items-center gap-1 link"
+                >
                   <Download className="size-4" /> PDF
-                </a>
+                </button>
               ),
             },
           ]}

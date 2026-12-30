@@ -10,6 +10,8 @@ export interface AuthContext {
   user: User;
   session: Session;
   permissions: readonly Permission[];
+  /** La sesión llegó en la cabecera Authorization (no la envía el navegador por su cuenta: no hay riesgo CSRF). */
+  viaHeader?: boolean;
 }
 
 declare global {
@@ -34,9 +36,21 @@ export const sessionCookieOptions = () => ({
 
 const TOUCH_INTERVAL_MS = 60_000;
 
-/** Carga la sesión a partir de la cookie (si existe y es válida). */
+/** Token de sesión enviado en «Authorization: Bearer …» (web publicada en otro dominio, p. ej. GitHub Pages). */
+function bearerToken(req: Request): string | null {
+  const h = req.get('authorization');
+  const m = h ? /^Bearer\s+([\w-]{20,200})$/i.exec(h) : null;
+  return m ? m[1]! : null;
+}
+
+/**
+ * Carga la sesión a partir de la cookie o de la cabecera Authorization (si existe y es válida).
+ * La cookie se usa cuando la web y la API comparten sitio; la cabecera, cuando la web está en
+ * otro dominio y el navegador bloquearía la cookie por ser de terceros.
+ */
 export async function loadSession(req: Request, res: Response, next: NextFunction) {
-  const token = req.cookies?.[SESSION_COOKIE];
+  const bearer = bearerToken(req);
+  const token = bearer ?? req.cookies?.[SESSION_COOKIE];
   if (!token || typeof token !== 'string') return next();
 
   const session = await prisma.session.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
@@ -49,7 +63,7 @@ export async function loadSession(req: Request, res: Response, next: NextFunctio
     now - session.lastActivityAt.getTime() > idleLimit ||
     !session.user.active
   ) {
-    res.clearCookie(SESSION_COOKIE, { path: '/' });
+    if (!bearer) res.clearCookie(SESSION_COOKIE, { path: '/' });
     return next();
   }
 
@@ -58,13 +72,13 @@ export async function loadSession(req: Request, res: Response, next: NextFunctio
   }
 
   const { user, ...sessionData } = session;
-  req.auth = { user, session: sessionData as Session, permissions: ROLE_PERMISSIONS[user.role] };
+  req.auth = { user, session: sessionData as Session, permissions: ROLE_PERMISSIONS[user.role], viaHeader: !!bearer };
   next();
 }
 
 /** Protección CSRF: toda petición que modifica datos con sesión debe enviar X-CSRF-Token. */
 export function csrfProtection(req: Request, _res: Response, next: NextFunction) {
-  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.auth) return next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.auth || req.auth.viaHeader) return next();
   const header = req.get('x-csrf-token');
   if (!header || !safeEqual(header, req.auth.session.csrfToken)) {
     return next(forbidden('Token CSRF no válido. Recargue la página.'));

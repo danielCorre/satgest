@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth } from '@/lib/auth';
 import { useCompany } from '@/lib/queries';
 import { NotificationBell, ProfileMenu } from './StaffLayout';
+import { apiUrl } from '@/lib/api';
 
 const LINKS = [
   { to: '/portal', label: 'Inicio', end: true },
@@ -22,7 +23,7 @@ export function PortalLayout() {
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
           <Link to="/portal" className="flex items-center gap-2.5">
             {company.data?.hasLogo ? (
-              <img src="/api/public/logo" alt="" className="h-8 max-w-[110px] rounded bg-white object-contain p-0.5" />
+              <img src={apiUrl('/public/logo')} alt="" className="h-8 max-w-[110px] rounded bg-white object-contain p-0.5" />
             ) : (
               <div className="flex size-8 items-center justify-center rounded-lg bg-action-500 text-white">
                 <Wrench className="size-4" />

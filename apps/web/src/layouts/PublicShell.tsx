@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Wrench } from 'lucide-react';
 import { useCompany } from '@/lib/queries';
+import { apiUrl } from '@/lib/api';
 
 /** Marco de las páginas públicas (acceso, seguimiento, activación). */
 export function PublicShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
@@ -12,7 +13,7 @@ export function PublicShell({ children, wide = false }: { children: ReactNode; w
       <header className="bg-brand-900">
         <div className={`mx-auto flex items-center gap-3 px-4 py-3 ${wide ? 'max-w-4xl' : 'max-w-md'}`}>
           {c?.hasLogo ? (
-            <img src="/api/public/logo" alt="" className="h-9 max-w-[120px] rounded bg-white object-contain p-1" />
+            <img src={apiUrl('/public/logo')} alt="" className="h-9 max-w-[120px] rounded bg-white object-contain p-1" />
           ) : (
             <div className="flex size-9 items-center justify-center rounded-lg bg-action-500 text-white">
               <Wrench className="size-5" />

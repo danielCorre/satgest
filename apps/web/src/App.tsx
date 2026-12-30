@@ -184,7 +184,10 @@ const router = createBrowserRouter([
       },
     ],
   },
-]);
+], {
+  // Ruta base de la publicación (p. ej. /satgest en GitHub Pages).
+  basename: import.meta.env.BASE_URL.replace(/\/+$/, '') || '/',
+});
 
 export function App() {
   return <RouterProvider router={router} />;

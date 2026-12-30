@@ -9,7 +9,7 @@ import { Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState,
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDate } from '@/lib/format';
-import { useAction, useUrlFilters } from '@/lib/hooks';
+import { useAction, useUrlFilters, useOpenDocument } from '@/lib/hooks';
 import { OUTCOME, TICKET_STATUS, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
 import { toOptions, useCategories } from '@/lib/queries';
 
@@ -88,6 +88,7 @@ interface DeviceDetail extends Device {
 }
 
 export function DeviceDetailPage() {
+  const openDoc = useOpenDocument();
   const { id = '' } = useParams();
   const { can } = useAuth();
   const navigate = useNavigate();
@@ -121,9 +122,9 @@ export function DeviceDetailPage() {
         subtitle={`${d.category.name}${d.serialNumber ? ` · S/N ${d.serialNumber}` : ''}`}
         actions={
           <>
-            <a href={`/api/devices/${d.id}/label.pdf`} target="_blank" rel="noreferrer">
-              <Button icon={<Tag className="size-4" />}>Etiqueta QR</Button>
-            </a>
+            <Button icon={<Tag className="size-4" />} onClick={() => openDoc(`/devices/${d.id}/label.pdf`)}>
+              Etiqueta QR
+            </Button>
             {can('devices.update') && (
               <Button icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>
                 Editar

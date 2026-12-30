@@ -1,9 +1,12 @@
 # SATGest · Integraciones externas
 
-Las integraciones que necesitan credenciales funcionan en cuanto se configuran: no hay datos simulados. Las credenciales se ponen **solo** en el archivo de entorno del servidor:
+Las integraciones que necesitan credenciales funcionan en cuanto se configuran: no hay datos simulados. Las credenciales se ponen **solo** en el entorno del servidor de la API:
 
 - `apps/api/.env` en una instalación directa;
-- `.env` de la raíz con Docker Compose.
+- `.env` de la raíz con Docker Compose;
+- **Environment** del servicio en Render o Railway.
+
+La web publicada en GitHub Pages no contiene ninguna credencial.
 
 Nunca se guardan en la base de datos ni llegan al navegador. Tras cambiar el archivo, reinicie la API (con Docker: `docker compose up -d`).
 
@@ -11,8 +14,7 @@ En **Configuración → Integraciones** (Administrador) se ve el estado de cada 
 
 - correo: configurado o no, con comprobación de la conexión y envío de un correo de prueba;
 - WhatsApp;
-- VeriFactu y su certificado;
-- almacenamiento de archivos.
+- almacenamiento de archivos y copias de seguridad.
 
 Todos los envíos quedan en **Comunicaciones** con su estado:
 
@@ -27,7 +29,7 @@ Los envíos con error se reintentan solos cada 5 minutos, hasta 5 intentos duran
 
 ## 1. Correo electrónico (SMTP)
 
-Sirve para los avisos al cliente (con el PDF del presupuesto o de la factura adjunto), la activación del portal, la recuperación de contraseña y los avisos internos al personal.
+Sirve para los avisos al cliente (con el PDF del presupuesto adjunto), la confirmación de las solicitudes recibidas por la entrada web, la activación del portal, la recuperación de contraseña y los avisos internos al personal.
 
 ```ini
 SMTP_HOST=smtp.miproveedor.es
@@ -83,67 +85,16 @@ WhatsApp solo permite mensajes de texto libre en las **24 horas** siguientes al 
 - Cuando Meta la apruebe, escriba su nombre en el campo **«Nombre de la plantilla aprobada en WhatsApp Business»** de cada plantilla WhatsApp, en **Configuración → Notificaciones**. Puede usar la misma plantilla de Meta para todos los eventos.
 - Sin nombre de plantilla, el aviso se envía como texto libre y Meta lo rechazará si el cliente no ha escrito en las últimas 24 horas. El error queda en Comunicaciones.
 
-## 3. VeriFactu (AEAT)
+## 3. Almacenamiento de archivos en S3
 
-Sistema de emisión de facturas verificables del Real Decreto 1007/2023 y la Orden HAC/1177/2024.
-
-### Qué hace SATGest
-
-Al activar **Configuración → Facturación e IVA → Sistema VeriFactu activado**, cada factura emitida:
-
-- recibe la **huella** SHA-256 encadenada con la anterior, según el algoritmo de la AEAT. La implementación reproduce el ejemplo oficial de la AEAT; está cubierta por las pruebas automáticas;
-- incluye el **código QR** tributario y la leyenda «VERI*FACTU» en el PDF;
-- genera el **XML** `RegistroAlta` dentro del sobre SOAP de remisión, descargable desde la factura;
-- queda en estado VeriFactu **Pendiente** hasta su remisión.
-
-Las facturas completas se registran como F1, las simplificadas como F2 y las rectificativas como R4 (R5 si rectifican una simplificada), con referencia a la factura rectificada. Las facturas emitidas no se pueden modificar ni borrar.
-
-### Remisión a la AEAT (necesita certificado)
-
-1. Consiga un certificado electrónico de la empresa (de representante de persona jurídica o de sello), en formato **PKCS#12** (`.p12` / `.pfx`).
-2. Colóquelo en el servidor con permisos de lectura solo para el usuario de la aplicación y configure:
-
-   ```ini
-   VERIFACTU_ENVIRONMENT=pruebas        # pruebas | produccion
-   VERIFACTU_CERT_PATH=/ruta/segura/certificado.p12
-   VERIFACTU_CERT_PASSWORD=…
-   # Datos del sistema informático que figuran en cada registro:
-   VERIFACTU_SOFTWARE_NAME=SATGest
-   VERIFACTU_SOFTWARE_ID=SG
-   VERIFACTU_SOFTWARE_VERSION=1.0.0
-   VERIFACTU_INSTALLATION_NUMBER=1
-   VERIFACTU_PRODUCER_NIF=B00000000      # productor del software (declaración responsable)
-   VERIFACTU_PRODUCER_NAME=Mi Empresa S.L.
-   ```
-
-   Con Docker, monte el certificado como volumen de solo lectura en el servicio `app` de `docker-compose.yml`:
-
-   ```yaml
-   volumes:
-     - appdata:/data
-     - ./secretos/verifactu.p12:/run/secrets/verifactu.p12:ro
-   ```
-
-   y use `VERIFACTU_CERT_PATH=/run/secrets/verifactu.p12`.
-
-3. Desde el detalle de una factura, el botón **«Remitir pendientes a la AEAT»** envía en un único lote (máximo 1000) todos los registros pendientes, en orden de emisión. Cada factura queda **Aceptada**, **Rechazada** (con la respuesta de la AEAT) o sigue **Pendiente** si hubo un error de comunicación. Cada envío queda en la auditoría.
-
-### Antes de usarlo en producción
-
-- Haga pruebas completas en el entorno de **pruebas** de la AEAT (`VERIFACTU_ENVIRONMENT=pruebas`) con el certificado real: emisión, rectificativas y remisión.
-- El productor del software debe emitir la **declaración responsable** exigida por el reglamento.
-- La remisión es manual (botón). Remita los registros al menos una vez al día, y siempre tras emitir facturas. Respete el tiempo de espera entre envíos que indique la AEAT en su respuesta.
-- No están implementados los registros de **anulación** ni de **subsanación**. Una factura emitida por error se corrige con una rectificativa, que se registra como un alta normal.
-
-## 4. Almacenamiento de archivos en S3, opcional
-
-Por defecto, las fotos, firmas y documentos se guardan en disco (`STORAGE_DIR`), fuera de la carpeta pública. Para usar un almacenamiento de objetos compatible con S3 (AWS S3, MinIO, Cloudflare R2, Wasabi…):
+Por defecto, las fotos, firmas y documentos se guardan en disco (`STORAGE_DIR`), fuera de la carpeta pública. En servidores cuyo disco se borra en cada despliegue (Render, la mayoría de plataformas gestionadas) es **obligatorio** usar un almacenamiento de objetos compatible con S3 (AWS S3, MinIO, Cloudflare R2, Wasabi…):
 
 ```ini
 STORAGE_DRIVER=s3
 S3_BUCKET=satgest-archivos
 S3_REGION=eu-west-1
-S3_ENDPOINT=                 # solo para proveedores distintos de AWS, p. ej. https://minio.su-dominio.es
+S3_ENDPOINT=                 # solo para proveedores distintos de AWS, p. ej. https://<cuenta>.r2.cloudflarestorage.com
+# Con Cloudflare R2: S3_REGION=auto
 S3_ACCESS_KEY_ID=…
 S3_SECRET_ACCESS_KEY=…
 ```
@@ -154,11 +105,11 @@ S3_SECRET_ACCESS_KEY=…
 - Con `STORAGE_DRIVER=s3`, **las copias de seguridad de SATGest no incluyen los archivos**, solo la base de datos. Haga copia del bucket con las herramientas del proveedor (replicación o versionado). Consulte [OPERACION.md](OPERACION.md#copias-de-seguridad).
 - Para migrar archivos existentes de disco a S3, copie el contenido de `STORAGE_DIR` al bucket conservando las rutas (por ejemplo, `aws s3 sync ./storage s3://satgest-archivos/`) antes de cambiar `STORAGE_DRIVER`.
 
-## 5. Plantillas de mensajes
+## 4. Plantillas de mensajes
 
 En **Configuración → Notificaciones** hay una plantilla por evento y canal (correo y WhatsApp). Cada una se puede activar o desactivar, editar y restaurar a su texto original (botón **«Restaurar texto original»**).
 
-Eventos: equipo registrado, ticket abierto, diagnóstico completado, presupuesto enviado y aprobado, reparación retrasada, reparación terminada, equipo listo para recoger, equipo entregado, factura emitida, mensaje del servicio técnico, acceso al portal y restablecimiento de contraseña.
+Eventos: equipo registrado, ticket abierto, solicitud recibida (formulario web), diagnóstico completado, presupuesto enviado y aprobado, reparación retrasada, reparación terminada, equipo listo para recoger, equipo entregado, mensaje del servicio técnico, acceso al portal y restablecimiento de contraseña.
 
 ### Variables
 
@@ -174,7 +125,6 @@ Escriba `{{variable}}` para insertar un dato; el editor tiene botones para inser
 | `equipo`, `equipo_serie` | Marca y modelo, número de serie |
 | `diagnostico`, `observaciones` | Diagnóstico y observaciones públicas |
 | `presupuesto_numero`, `presupuesto_total`, `presupuesto_validez` | Datos del presupuesto |
-| `factura_numero`, `factura_total`, `factura_vencimiento` | Datos de la factura |
 | `portal_url` | Dirección del portal; solo tiene valor si el cliente tiene acceso al portal |
 | `enlace` | Enlace del aviso (activación del portal, restablecer contraseña) |
 | `usuario_nombre`, `mensaje` | Destinatario y texto de los mensajes del servicio técnico |
