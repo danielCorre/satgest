@@ -3,7 +3,6 @@ import type { Role } from '../generated/prisma/enums.js';
 /** Catálogo de permisos. La autorización se aplica siempre en el backend. */
 export const PERMISSIONS = [
   'dashboard.view',
-  'dashboard.financial',
   'clients.view',
   'clients.create',
   'clients.update',
@@ -28,18 +27,6 @@ export const PERMISSIONS = [
   'quotes.create',
   'quotes.send',
   'quotes.decide',
-  'invoices.view',
-  'invoices.create',
-  'invoices.issue',
-  'invoices.payments',
-  'inventory.view',
-  'inventory.manage',
-  'inventory.movements',
-  'suppliers.view',
-  'suppliers.manage',
-  'partRequests.manage',
-  'appointments.view',
-  'appointments.manage',
   'communications.view',
   'templates.manage',
   'reports.view',
@@ -72,13 +59,6 @@ const RECEPCION: Permission[] = [
   'quotes.create',
   'quotes.send',
   'quotes.decide',
-  'invoices.view',
-  'invoices.create',
-  'invoices.payments',
-  'inventory.view',
-  'suppliers.view',
-  'appointments.view',
-  'appointments.manage',
   'communications.view',
 ];
 
@@ -92,9 +72,6 @@ const TECNICO: Permission[] = [
   'tech.work',
   'quotes.view',
   'quotes.create',
-  'inventory.view',
-  'suppliers.view',
-  'appointments.view',
 ];
 
 const RESPONSABLE_TECNICO: Permission[] = [
@@ -111,11 +88,6 @@ const RESPONSABLE_TECNICO: Permission[] = [
     'tickets.accessCode.manage',
     'quotes.send',
     'quotes.decide',
-    'inventory.manage',
-    'inventory.movements',
-    'suppliers.manage',
-    'partRequests.manage',
-    'appointments.manage',
     'communications.view',
     'reports.view',
   ]),

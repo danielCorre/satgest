@@ -28,7 +28,7 @@ dashboardRouter.get('/', async (req, res) => {
   const { from, to } = resolvePeriod(q);
   // Los técnicos solo ven sus propios indicadores.
   const techId = can(req, 'tickets.viewAll') ? q.techId : req.auth!.user.id;
-  res.json(await computeStats({ from, to, techId, branchId: q.branchId, includeFinancial: can(req, 'dashboard.financial') }));
+  res.json(await computeStats({ from, to, techId, branchId: q.branchId }));
 });
 
 /** Listas operativas para el panel: atrasados, pendientes de recogida y próximos vencimientos. */

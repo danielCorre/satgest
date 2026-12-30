@@ -2,8 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
   Bell,
-  Boxes,
-  CalendarDays,
   ChartColumn,
   ClipboardList,
   FileText,
@@ -13,7 +11,6 @@ import {
   Mail,
   Menu,
   Monitor,
-  Receipt,
   Settings,
   ShieldCheck,
   Ticket,
@@ -48,7 +45,6 @@ const NAV: { section?: string; items: NavItem[] }[] = [
       { to: '/', label: 'Panel de control', icon: <LayoutDashboard className={I} />, perms: ['dashboard.view'], end: true },
       { to: '/taller', label: 'Mi taller', icon: <Wrench className={I} />, perms: ['tech.work'] },
       { to: '/tickets', label: 'Reparaciones', icon: <Ticket className={I} />, perms: ['tickets.view'] },
-      { to: '/agenda', label: 'Agenda y citas', icon: <CalendarDays className={I} />, perms: ['appointments.view'] },
     ],
   },
   {
@@ -63,10 +59,8 @@ const NAV: { section?: string; items: NavItem[] }[] = [
     section: 'Gestión',
     items: [
       { to: '/presupuestos', label: 'Presupuestos', icon: <FileText className={I} />, perms: ['quotes.view'] },
-      { to: '/facturas', label: 'Facturación', icon: <Receipt className={I} />, perms: ['invoices.view'] },
-      { to: '/inventario', label: 'Inventario', icon: <Boxes className={I} />, perms: ['inventory.view'] },
       { to: '/comunicaciones', label: 'Comunicaciones', icon: <Mail className={I} />, perms: ['communications.view'] },
-      { to: '/informes', label: 'Informes', icon: <ChartColumn className={I} />, perms: ['reports.view', 'dashboard.financial'] },
+      { to: '/informes', label: 'Informes', icon: <ChartColumn className={I} />, perms: ['reports.view'] },
     ],
   },
   {

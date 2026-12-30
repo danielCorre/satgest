@@ -44,7 +44,7 @@ export interface TicketDetail {
   requireQualityControl: boolean;
   allowedTransitions: Transition[];
   unreadClientMessages: number;
-  totals: { minutes: number; materialsCost: number; materialsPrice: number };
+  totals: { minutes: number; materialsPrice: number };
   client: { id: string; code: string; name: string; phone: string | null; email: string | null; taxId: string | null; preferredChannel: string; anonymizedAt: string | null };
   device: {
     id: string;
@@ -77,34 +77,18 @@ export interface TicketDetail {
     updatedBy: { name: string } | null;
   } | null;
   tests: { id: string; description: string; passed: boolean; notes: string | null; createdAt: string; user: { id: string; name: string } | null }[];
-  timeEntries: { id: string; startedAt: string; endedAt: string | null; minutes: number; description: string | null; billable: boolean; user: { id: string; name: string } }[];
+  timeEntries: { id: string; startedAt: string; endedAt: string | null; minutes: number; description: string | null; user: { id: string; name: string } }[];
   materials: {
     id: string;
     description: string;
     quantity: number;
-    unitCost: number;
     unitPrice: number;
     createdAt: string;
-    product: { id: string; code: string; name: string } | null;
-    serial: { serialNumber: string } | null;
     addedBy: { name: string } | null;
-  }[];
-  partRequests: {
-    id: string;
-    description: string;
-    quantity: number;
-    status: string;
-    notes: string | null;
-    expectedAt: string | null;
-    createdAt: string;
-    product: { id: string; code: string; name: string; stock: number } | null;
-    supplier: { id: string; name: string } | null;
-    requestedBy: { name: string } | null;
   }[];
   attachments: Attachment[];
   messages: { id: string; fromClient: boolean; body: string; readAt: string | null; createdAt: string; author: { id: string; name: string } | null }[];
   quotes: { id: string; number: string; status: string; total: number; issueDate: string; validUntil: string }[];
-  invoices: { id: string; number: string | null; status: string; total: number; issueDate: string | null; paymentStatus: string; type: string }[];
   warranty: { id: string; startDate: string; endDate: string; status: string; terms: string | null } | null;
   warrantyClaim: { id: string; endDate: string; ticket: { id: string; number: string } } | null;
 }

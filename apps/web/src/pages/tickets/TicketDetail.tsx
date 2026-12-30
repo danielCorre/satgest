@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, Clock, FileText, Pencil, Printer, Receipt, ShieldCheck, Tag, Truck, UserCog } from 'lucide-react';
+import { Check, Clock, FileText, Pencil, Printer, ShieldCheck, Tag, Truck, UserCog } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AttachmentGallery } from '@/components/Attachments';
@@ -12,12 +12,7 @@ import { useAction } from '@/lib/hooks';
 import {
   ACTIVITY,
   INCIDENT,
-  INVOICE_STATUS,
-  INVOICE_STATUS_TONE,
-  INVOICE_TYPE,
   OUTCOME,
-  PAYMENT_STATUS,
-  PAYMENT_STATUS_TONE,
   PRIORITY,
   PRIORITY_TONE,
   QUOTE_STATUS,
@@ -170,7 +165,7 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
         tabs={[
           { value: 'resumen', label: 'Resumen' },
           { value: 'trabajo', label: 'Trabajo técnico', count: t.tests.length + t.materials.length },
-          { value: 'economico', label: 'Presupuestos y facturas', count: t.quotes.length + t.invoices.length, hidden: !can('quotes.view') && !can('invoices.view') },
+          { value: 'economico', label: 'Presupuestos', count: t.quotes.length, hidden: !can('quotes.view') },
           { value: 'archivos', label: 'Fotos y documentos', count: t.attachments.length },
           { value: 'mensajes', label: 'Mensajes con el cliente', count: t.unreadClientMessages },
           { value: 'historial', label: 'Historial' },
@@ -359,14 +354,8 @@ function Economic({ t }: { t: TicketDetail }) {
     invalidate: [['ticket', t.id], ['quotes']],
     onSuccess: (q) => navigate(`/presupuestos/${q.id}`),
   });
-  const approved = t.quotes.find((q) => q.status === 'APROBADO');
-  const createInvoice = useAction(
-    () =>
-      api.post<{ id: string }>('/invoices', approved ? { clientId: t.client.id, ticketId: t.id, quoteId: approved.id } : { clientId: t.client.id, ticketId: t.id, fromTicket: true }),
-    { success: 'Borrador de factura creado', invalidate: [['ticket', t.id], ['invoices']], onSuccess: (i) => navigate(`/facturas/${i.id}`) },
-  );
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4">
       {can('quotes.view') && (
         <Card
           title="Presupuestos"
@@ -390,33 +379,6 @@ function Economic({ t }: { t: TicketDetail }) {
               { header: 'Fecha', cell: (r) => fmtDate(r.issueDate) },
               { header: 'Total', align: 'right', cell: (r) => fmtMoney(r.total) },
               { header: 'Estado', cell: (r) => <Badge tone={QUOTE_STATUS_TONE[r.status]}>{QUOTE_STATUS[r.status]}</Badge> },
-            ]}
-          />
-        </Card>
-      )}
-      {can('invoices.view') && (
-        <Card
-          title="Facturas"
-          bodyClassName="p-0"
-          actions={
-            can('invoices.create') && (
-              <Button size="sm" variant="primary" icon={<Receipt className="size-4" />} loading={createInvoice.isPending} onClick={() => createInvoice.mutate()}>
-                {approved ? `Facturar presupuesto ${approved.number}` : 'Crear factura'}
-              </Button>
-            )
-          }
-        >
-          <DataTable
-            rows={t.invoices}
-            rowKey={(r) => r.id}
-            onRowClick={(r) => navigate(`/facturas/${r.id}`)}
-            empty={<EmptyState title="Sin facturas" />}
-            columns={[
-              { header: 'Nº', cell: (r) => <span className="font-medium">{r.number ?? 'Borrador'}</span> },
-              { header: 'Tipo', cell: (r) => INVOICE_TYPE[r.type] },
-              { header: 'Total', align: 'right', cell: (r) => fmtMoney(r.total) },
-              { header: 'Estado', cell: (r) => <Badge tone={INVOICE_STATUS_TONE[r.status]}>{INVOICE_STATUS[r.status]}</Badge> },
-              { header: 'Cobro', cell: (r) => (r.status !== 'EMITIDA' ? '—' : r.total < 0 ? <Badge tone="violet">Abono</Badge> : <Badge tone={PAYMENT_STATUS_TONE[r.paymentStatus]}>{PAYMENT_STATUS[r.paymentStatus]}</Badge>) },
             ]}
           />
         </Card>

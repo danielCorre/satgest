@@ -12,7 +12,6 @@ import type { Quote } from '../../generated/prisma/client.js';
 
 export const lineSchema = z.object({
   type: z.enum(['MANO_OBRA', 'REPUESTO', 'MATERIAL', 'DESPLAZAMIENTO', 'SERVICIO', 'OTRO']),
-  productId: optStr(40),
   description: reqStr(500, 'Descripción obligatoria'),
   quantity: z.coerce.number().min(-100000).max(100000).refine((v) => v !== 0, 'La cantidad no puede ser 0'),
   unitPrice: z.coerce.number().min(0, 'El precio no puede ser negativo').max(1_000_000),
@@ -30,7 +29,6 @@ export function prepareLines(lines: LineInput[], globalDiscountPct: number) {
     rows: lines.map((l, i) => ({
       position: i + 1,
       type: l.type as LineType,
-      productId: l.productId ?? null,
       description: l.description,
       quantity: l.quantity,
       unitPrice: l.unitPrice,
@@ -49,27 +47,25 @@ export function prepareLines(lines: LineInput[], globalDiscountPct: number) {
   };
 }
 
-/** Propone líneas a partir del trabajo registrado en el ticket (materiales y horas facturables). */
+/** Propone líneas a partir del trabajo registrado en el ticket (materiales usados y horas dedicadas). */
 export async function linesFromTicket(ticketId: string): Promise<LineInput[]> {
   const company = await getCompany();
   const ticket = await prisma.ticket.findUniqueOrThrow({
     where: { id: ticketId },
-    include: { materials: { include: { product: true } }, timeEntries: { where: { billable: true, endedAt: { not: null } } }, device: true },
+    include: { materials: true, timeEntries: { where: { endedAt: { not: null } } }, device: true },
   });
   const lines: LineInput[] = ticket.materials.map((m) => ({
     type: 'REPUESTO',
-    productId: m.productId ?? null,
     description: m.description,
     quantity: m.quantity,
     unitPrice: m.unitPrice.toNumber(),
     discountPct: 0,
-    taxRate: m.product?.taxRate.toNumber() ?? company.defaultTaxRate.toNumber(),
+    taxRate: company.defaultTaxRate.toNumber(),
   }));
   const minutes = ticket.timeEntries.reduce((s, e) => s + e.minutes, 0);
   const hours = Math.max(0.25, Math.ceil((minutes / 60) * 4) / 4); // fracciones de 15 min
   lines.unshift({
     type: 'MANO_OBRA',
-    productId: null,
     description: `Mano de obra técnica · ${ticket.device.brand} ${ticket.device.model}`,
     quantity: minutes ? hours : 1,
     unitPrice: company.hourlyRate.toNumber(),

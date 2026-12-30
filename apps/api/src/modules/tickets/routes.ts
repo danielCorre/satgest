@@ -289,12 +289,10 @@ ticketsRouter.get('/:id', requirePermission('tickets.view'), async (req, res) =>
       technicalReport: { include: { updatedBy: { select: { name: true } } } },
       tests: { orderBy: { createdAt: 'desc' }, include: { user: { select: { id: true, name: true } } } },
       timeEntries: { orderBy: { startedAt: 'desc' }, include: { user: { select: { id: true, name: true } } } },
-      materials: { orderBy: { createdAt: 'asc' }, include: { product: { select: { id: true, code: true, name: true } }, serial: true, addedBy: { select: { name: true } } } },
-      partRequests: { orderBy: { createdAt: 'desc' }, include: { product: { select: { id: true, code: true, name: true, stock: true } }, supplier: { select: { id: true, name: true } }, requestedBy: { select: { name: true } } } },
+      materials: { orderBy: { createdAt: 'asc' }, include: { addedBy: { select: { name: true } } } },
       attachments: { orderBy: { createdAt: 'desc' }, include: { uploadedBy: { select: { name: true } } } },
       messages: { orderBy: { createdAt: 'asc' }, include: { author: { select: { id: true, name: true } } } },
       quotes: { orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, total: true, issueDate: true, validUntil: true } },
-      invoices: { orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, total: true, issueDate: true, paymentStatus: true, type: true } },
       warranty: true,
       warrantyClaim: { include: { ticket: { select: { id: true, number: true } } } },
       parentTicket: { select: { id: true, number: true } },
@@ -314,7 +312,6 @@ ticketsRouter.get('/:id', requirePermission('tickets.view'), async (req, res) =>
     requireQualityControl: company.requireQualityControl,
     totals: {
       minutes,
-      materialsCost: t.materials.reduce((s, m) => s + m.unitCost.toNumber() * m.quantity, 0),
       materialsPrice: t.materials.reduce((s, m) => s + m.unitPrice.toNumber() * m.quantity, 0),
     },
     unreadClientMessages: t.messages.filter((m) => m.fromClient && !m.readAt).length,
@@ -478,8 +475,7 @@ ticketsRouter.post('/:id/deliver', requirePermission('tickets.deliver'), async (
   });
   await afterTransition(result.ticket, result.events, user.id, data.notify);
   await audit(req, { action: 'ENTREGAR', entity: 'Ticket', entityId: ticket.id, summary: `${ticket.number} → ${data.deliveredToName}` });
-  const pendingInvoices = await prisma.invoice.count({ where: { ticketId: ticket.id, status: 'EMITIDA', paymentStatus: { not: 'PAGADA' }, total: { gt: 0 } } });
-  res.json({ ticket: result.ticket, pendingInvoices });
+  res.json({ ticket: result.ticket });
 });
 
 // ───────────────────────── Notas, archivos y firma ─────────────────────────

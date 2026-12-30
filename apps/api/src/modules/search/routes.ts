@@ -7,7 +7,7 @@ import { prisma } from '../../lib/prisma.js';
 import { can } from '../../middleware/auth.js';
 import { ticketScope } from '../tickets/service.js';
 
-/** Buscador global: tickets, clientes, equipos, presupuestos, facturas y productos. */
+/** Buscador global: tickets, clientes, equipos y presupuestos. */
 export const searchRouter = Router();
 
 searchRouter.get('/', async (req, res) => {
@@ -16,7 +16,7 @@ searchRouter.get('/', async (req, res) => {
   const digits = q.replace(/\D/g, '');
   const take = 6;
 
-  const [tickets, clients, devices, quotes, invoices, products] = await Promise.all([
+  const [tickets, clients, devices, quotes] = await Promise.all([
     can(req, 'tickets.view')
       ? prisma.ticket.findMany({
           where: { AND: [ticketScope(req), { OR: [{ number: ci }, { device: { serialNumber: ci } }, { client: { name: ci } }, { problemDescription: ci }] }] },
@@ -51,12 +51,6 @@ searchRouter.get('/', async (req, res) => {
     can(req, 'quotes.view') && req.auth!.user.role !== 'TECNICO'
       ? prisma.quote.findMany({ where: { OR: [{ number: ci }, { client: { name: ci } }] }, take, orderBy: { issueDate: 'desc' }, select: { id: true, number: true, status: true, total: true, client: { select: { name: true } } } })
       : [],
-    can(req, 'invoices.view')
-      ? prisma.invoice.findMany({ where: { OR: [{ number: ci }, { customerName: ci }, { customerTaxId: ci }] }, take, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, total: true, customerName: true } })
-      : [],
-    can(req, 'inventory.view')
-      ? prisma.product.findMany({ where: { OR: [{ code: ci }, { name: ci }, { reference: ci }] }, take, select: { id: true, code: true, name: true, stock: true } })
-      : [],
   ]);
 
   res.json({
@@ -64,7 +58,5 @@ searchRouter.get('/', async (req, res) => {
     clients,
     devices,
     quotes,
-    invoices,
-    products,
   });
 });

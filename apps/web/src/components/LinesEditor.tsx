@@ -1,16 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Package, Plus, Trash } from 'lucide-react';
-import { useState } from 'react';
-import { api, type Paged } from '@/lib/api';
+import { ArrowDown, ArrowUp, Plus, Trash } from 'lucide-react';
 import { fmtMoney } from '@/lib/format';
 import { LINE_TYPE } from '@/lib/labels';
 import { useTaxRates } from '@/lib/queries';
-import { Button, IconButton, Input, Modal } from './ui';
+import { Button, IconButton } from './ui';
 
 export interface LineDraft {
   key: string;
   type: string;
-  productId: string | null;
   description: string;
   quantity: string;
   unitPrice: string;
@@ -22,7 +18,6 @@ let seq = 0;
 export const newLine = (taxRate: number, patch: Partial<LineDraft> = {}): LineDraft => ({
   key: `n${++seq}`,
   type: 'MANO_OBRA',
-  productId: null,
   description: '',
   quantity: '1',
   unitPrice: '0',
@@ -31,10 +26,9 @@ export const newLine = (taxRate: number, patch: Partial<LineDraft> = {}): LineDr
   ...patch,
 });
 
-export const toDraft = (l: { type: string; productId: string | null; description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number }): LineDraft => ({
+export const toDraft = (l: { type: string; description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number }): LineDraft => ({
   key: `l${++seq}`,
   type: l.type,
-  productId: l.productId,
   description: l.description,
   quantity: String(l.quantity),
   unitPrice: String(l.unitPrice),
@@ -45,7 +39,6 @@ export const toDraft = (l: { type: string; productId: string | null; description
 export const toPayload = (lines: LineDraft[]) =>
   lines.map((l) => ({
     type: l.type,
-    productId: l.productId,
     description: l.description.trim(),
     quantity: Number(l.quantity.replace(',', '.')),
     unitPrice: Number(l.unitPrice.replace(',', '.')),
@@ -93,20 +86,8 @@ export function previewTotals(lines: LineDraft[], globalDiscountPct: number) {
   };
 }
 
-interface ProductHit {
-  id: string;
-  code: string;
-  name: string;
-  stock: number;
-  salePrice: number;
-  taxRate: number;
-}
-
 export function LinesEditor({ lines, onChange, readOnly, defaultTax }: { lines: LineDraft[]; onChange: (l: LineDraft[]) => void; readOnly?: boolean; defaultTax: number }) {
   const taxes = useTaxRates();
-  const [picking, setPicking] = useState(false);
-  const [q, setQ] = useState('');
-  const products = useQuery({ queryKey: ['products', 'picker', q], queryFn: () => api.get<Paged<ProductHit>>('/inventory/products', { q, pageSize: 10 }), enabled: picking && q.length >= 2 });
   const totals = previewTotals(lines, 0);
   const set = (i: number, patch: Partial<LineDraft>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const move = (i: number, d: number) => {
@@ -200,9 +181,6 @@ export function LinesEditor({ lines, onChange, readOnly, defaultTax }: { lines: 
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => onChange([...lines, newLine(defaultTax)])}>
             Añadir línea
           </Button>
-          <Button size="sm" icon={<Package className="size-4" />} onClick={() => setPicking(true)}>
-            Añadir producto del inventario
-          </Button>
           <Button size="sm" variant="ghost" onClick={() => onChange([...lines, newLine(defaultTax, { type: 'DESPLAZAMIENTO', description: 'Desplazamiento' })])}>
             + Desplazamiento
           </Button>
@@ -211,31 +189,6 @@ export function LinesEditor({ lines, onChange, readOnly, defaultTax }: { lines: 
           </Button>
         </div>
       )}
-      <Modal open={picking} onClose={() => setPicking(false)} title="Añadir producto">
-        <Input placeholder="Buscar por nombre, código o referencia…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-        <ul className="mt-2 max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-md border border-slate-200">
-          {products.data?.items.map((p) => (
-            <li key={p.id}>
-              <button
-                className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-action-50"
-                onClick={() => {
-                  onChange([...lines, newLine(defaultTax, { type: 'REPUESTO', productId: p.id, description: p.name, unitPrice: String(p.salePrice), taxRate: String(p.taxRate) })]);
-                  setPicking(false);
-                  setQ('');
-                }}
-              >
-                <span>
-                  <span className="font-mono text-xs text-slate-500">{p.code}</span> {p.name}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {fmtMoney(p.salePrice)} · stock {p.stock}
-                </span>
-              </button>
-            </li>
-          ))}
-          {q.length < 2 && <li className="px-3 py-2 text-sm text-slate-400">Escriba al menos 2 caracteres</li>}
-        </ul>
-      </Modal>
     </div>
   );
 }

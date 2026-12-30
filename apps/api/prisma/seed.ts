@@ -25,7 +25,7 @@ const QUOTE_CONDITIONS = `Presupuesto válido hasta la fecha indicada. Los preci
 
 const DELIVERY_CONDITIONS = `El cliente declara recibir el equipo y los accesorios indicados en las condiciones descritas, habiendo comprobado su funcionamiento. La reparación está garantizada durante el plazo indicado, cubriendo exclusivamente la avería reparada y las piezas sustituidas. La garantía no cubre daños por mal uso, golpes, líquidos o manipulación por terceros.`;
 
-const PRIVACY = `Responsable: la empresa indicada en la cabecera. Finalidad: gestionar la reparación del equipo, la facturación y las comunicaciones relacionadas con el servicio. Legitimación: ejecución del contrato de servicio y obligaciones legales. Conservación: durante la relación y los plazos legales aplicables. Derechos: puede ejercer sus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad dirigiéndose a la dirección de la empresa, así como reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).`;
+const PRIVACY = `Responsable: la empresa indicada en la cabecera. Finalidad: gestionar la reparación del equipo y las comunicaciones relacionadas con el servicio. Legitimación: ejecución del contrato de servicio y obligaciones legales. Conservación: durante la relación y los plazos legales aplicables. Derechos: puede ejercer sus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad dirigiéndose a la dirección de la empresa, así como reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).`;
 
 
 const CATEGORIES = [
@@ -56,7 +56,6 @@ async function main() {
       quoteConditions: QUOTE_CONDITIONS,
       deliveryConditions: DELIVERY_CONDITIONS,
       privacyNotice: PRIVACY,
-      invoiceFooter: null,
     },
   });
 

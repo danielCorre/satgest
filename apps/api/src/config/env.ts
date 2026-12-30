@@ -44,16 +44,6 @@ const schema = z.object({
   WHATSAPP_API_VERSION: z.string().default('v21.0'),
   WHATSAPP_DEFAULT_COUNTRY_CODE: z.string().default('34'),
 
-  VERIFACTU_ENVIRONMENT: z.enum(['pruebas', 'produccion']).default('pruebas'),
-  VERIFACTU_CERT_PATH: z.string().optional(),
-  VERIFACTU_CERT_PASSWORD: z.string().optional(),
-  VERIFACTU_SOFTWARE_NAME: z.string().default('SATGest'),
-  VERIFACTU_SOFTWARE_ID: z.string().default('SG'),
-  VERIFACTU_SOFTWARE_VERSION: z.string().default('1.0.0'),
-  VERIFACTU_INSTALLATION_NUMBER: z.string().default('1'),
-  VERIFACTU_PRODUCER_NIF: z.string().optional(),
-  VERIFACTU_PRODUCER_NAME: z.string().optional(),
-
   SCHEDULER_ENABLED: bool.default(true),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });

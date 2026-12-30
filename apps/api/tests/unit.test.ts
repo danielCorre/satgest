@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { decrypt, encrypt } from '../src/lib/crypto.js';
 import { calculateTotals } from '../src/lib/money.js';
 import { validateSpanishTaxId } from '../src/lib/validators.js';
-import { aeatTimestamp, invoiceTypeCode, registroAltaHash } from '../src/lib/verifactu.js';
 
 describe('calculateTotals (importes en céntimos)', () => {
   it('suma bases, aplica descuento por línea e IVA por tipo', () => {
@@ -58,34 +57,6 @@ describe('validateSpanishTaxId', () => {
     ['P2807900C', false],
     ['AB1234567', null],
   ])('%s → %s', (v, expected) => expect(validateSpanishTaxId(v)).toBe(expected));
-});
-
-describe('VeriFactu', () => {
-  it('reproduce el ejemplo de huella publicado por la AEAT', () => {
-    const hash = registroAltaHash({
-      issuerNif: '89890001K',
-      number: '12345678/G33',
-      issueDate: new Date('2024-01-01T12:00:00Z'),
-      typeCode: 'F1',
-      taxTotal: 12.35,
-      total: 123.45,
-      previousHash: null,
-      generatedAt: '2024-01-01T19:20:30+01:00',
-    });
-    expect(hash).toBe('3C464DAF61ACB827C65FDA19F352A4E3BDC2C640E9E9FC4CC058073F38F12F60');
-  });
-
-  it('formatea la fecha-hora con el huso de Madrid (invierno y verano)', () => {
-    expect(aeatTimestamp(new Date('2026-01-15T09:20:30Z'))).toBe('2026-01-15T10:20:30+01:00');
-    expect(aeatTimestamp(new Date('2026-07-15T09:20:30Z'))).toBe('2026-07-15T11:20:30+02:00');
-  });
-
-  it('asigna el tipo de factura', () => {
-    expect(invoiceTypeCode('ORDINARIA')).toBe('F1');
-    expect(invoiceTypeCode('SIMPLIFICADA')).toBe('F2');
-    expect(invoiceTypeCode('RECTIFICATIVA', 'ORDINARIA')).toBe('R4');
-    expect(invoiceTypeCode('RECTIFICATIVA', 'SIMPLIFICADA')).toBe('R5');
-  });
 });
 
 describe('cifrado de datos sensibles', () => {

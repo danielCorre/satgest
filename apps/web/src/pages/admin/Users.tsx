@@ -21,7 +21,6 @@ interface UserRow {
   active: boolean;
   branchId: string | null;
   departmentId: string | null;
-  hourlyRate: number | null;
   color: string | null;
   lastLoginAt: string | null;
   lockedUntil: string | null;
@@ -34,10 +33,10 @@ interface UserRow {
 
 const STAFF_ROLES: Role[] = ['ADMIN', 'RESPONSABLE_TECNICO', 'TECNICO', 'RECEPCION'];
 const ROLE_HELP: Record<string, string> = {
-  ADMIN: 'Acceso total: configuración, usuarios, facturación, auditoría y copias de seguridad.',
-  RESPONSABLE_TECNICO: 'Supervisa el taller: asigna trabajos, control de calidad, inventario, repuestos y presupuestos.',
-  TECNICO: 'Trabaja en las reparaciones asignadas: diagnóstico, tiempos, materiales y solicitudes de repuestos.',
-  RECEPCION: 'Atiende clientes: alta de equipos y reparaciones, presupuestos, entregas, cobros y citas.',
+  ADMIN: 'Acceso total: configuración, usuarios, auditoría y copias de seguridad.',
+  RESPONSABLE_TECNICO: 'Supervisa el taller: asigna trabajos, control de calidad, presupuestos e informes.',
+  TECNICO: 'Trabaja en las reparaciones asignadas: diagnóstico, pruebas, tiempos y materiales.',
+  RECEPCION: 'Atiende clientes: alta de equipos y reparaciones, presupuestos y entregas.',
 };
 
 export function UsersPage() {
@@ -199,7 +198,6 @@ function UserFormModal({ user, onClose }: { user: UserRow | null; onClose: () =>
     role: user?.role ?? 'TECNICO',
     branchId: user?.branchId ?? '',
     departmentId: user?.departmentId ?? '',
-    hourlyRate: user?.hourlyRate != null ? String(user.hourlyRate) : '',
     color: user?.color ?? PALETTE[0]!,
     password: '',
   });
@@ -210,7 +208,6 @@ function UserFormModal({ user, onClose }: { user: UserRow | null; onClose: () =>
         ...clean({ name: v.name, email: v.email, phone: v.phone, branchId: v.branchId, departmentId: v.departmentId }),
         role: v.role,
         color: v.color,
-        hourlyRate: v.hourlyRate === '' ? null : Number(v.hourlyRate.replace(',', '.')),
       };
       return user ? api.patch(`/users/${user.id}`, payload) : api.post('/users', { ...payload, password: v.password });
     },
@@ -239,9 +236,8 @@ function UserFormModal({ user, onClose }: { user: UserRow | null; onClose: () =>
         <Select label="Rol" value={v.role} onChange={(x) => set({ role: x.target.value })} options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE[r]! }))} hint={ROLE_HELP[v.role]} />
         <Select label="Sucursal" value={v.branchId} onChange={(x) => set({ branchId: x.target.value })} placeholder="Sin asignar" options={toOptions(branches.data)} />
         <Select label="Departamento" value={v.departmentId} onChange={(x) => set({ departmentId: x.target.value })} placeholder="Sin asignar" options={toOptions(departments.data)} />
-        <Input label="Coste/hora interno (€)" inputMode="decimal" value={v.hourlyRate} onChange={(x) => set({ hourlyRate: x.target.value })} hint="Opcional, para análisis de rentabilidad" />
         <div>
-          <p className="label">Color en agenda y tablero</p>
+          <p className="label">Color en el tablero</p>
           <div className="flex flex-wrap gap-1.5">
             {PALETTE.map((c) => (
               <button

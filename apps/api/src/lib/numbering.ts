@@ -29,12 +29,3 @@ export async function nextClientCode(tx: Tx) {
   return `CLI-${pad(await nextSequence(tx, 'CLIENT'), 6)}`;
 }
 
-export async function nextProductCode(tx: Tx) {
-  return `ART-${pad(await nextSequence(tx, 'PRODUCT'), 5)}`;
-}
-
-/** Numeración de facturas: serie + año + correlativo (p. ej. F2026-00001). */
-export async function nextInvoiceNumber(tx: Tx, series: string, date: Date) {
-  const year = date.getFullYear();
-  return `${series}${year}-${pad(await nextSequence(tx, `INVOICE-${series}-${year}`), 5)}`;
-}

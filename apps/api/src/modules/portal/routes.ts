@@ -6,7 +6,6 @@ import { badRequest, notFound } from '../../lib/errors.js';
 import { sendPdf } from '../../lib/export.js';
 import { body, clientIp, optStr, param, reqStr, userAgent } from '../../lib/http.js';
 import { TICKET_STATUS_LABELS } from '../../lib/labels.js';
-import { renderInvoicePdf } from '../../lib/pdf/invoice.js';
 import { renderQuotePdf } from '../../lib/pdf/quote.js';
 import { prisma } from '../../lib/prisma.js';
 import { requireClient } from '../../middleware/auth.js';
@@ -21,19 +20,18 @@ const clientId = (req: Parameters<typeof requireClient>[0]) => req.auth!.user.cl
 
 portalRouter.get('/summary', async (req, res) => {
   const id = clientId(req);
-  const [client, company, open, closed, quotesPending, invoicesPending, devices] = await Promise.all([
+  const [client, company, open, closed, quotesPending, devices] = await Promise.all([
     prisma.client.findUniqueOrThrow({ where: { id }, select: { id: true, code: true, name: true, email: true, phone: true, address: true, city: true, preferredChannel: true, marketingConsent: true } }),
     getCompany(),
     prisma.ticket.count({ where: { clientId: id, status: { notIn: ['ENTREGADO', 'CANCELADO'] } } }),
     prisma.ticket.count({ where: { clientId: id, status: { in: ['ENTREGADO', 'CANCELADO'] } } }),
     prisma.quote.count({ where: { clientId: id, status: { in: ['ENVIADO', 'PENDIENTE_APROBACION'] } } }),
-    prisma.invoice.count({ where: { clientId: id, status: 'EMITIDA', paymentStatus: { not: 'PAGADA' }, total: { gt: 0 } } }),
     prisma.device.count({ where: { clientId: id } }),
   ]);
   res.json({
     client,
     company: { name: company.name, phone: company.phone, email: company.email, address: [company.address, company.postalCode, company.city].filter(Boolean).join(', ') },
-    stats: { open, closed, quotesPending, invoicesPending, devices },
+    stats: { open, closed, quotesPending, devices },
   });
 });
 
@@ -151,23 +149,6 @@ portalRouter.post('/quotes/:id/decision', async (req, res) => {
   });
   await audit(req, { action: data.decision === 'APROBADO' ? 'APROBAR' : 'RECHAZAR', entity: 'Quote', entityId: q.id, summary: `${q.number} · portal · ${data.name}` });
   res.json({ id: updated.id, status: updated.status, decidedAt: updated.decidedAt });
-});
-
-portalRouter.get('/invoices', async (req, res) => {
-  res.json(
-    await prisma.invoice.findMany({
-      where: { clientId: clientId(req), status: { not: 'BORRADOR' } },
-      orderBy: { issueDate: 'desc' },
-      select: { id: true, number: true, type: true, status: true, issueDate: true, dueDate: true, total: true, paidAmount: true, paymentStatus: true, ticket: { select: { id: true, number: true } } },
-    }),
-  );
-});
-
-portalRouter.get('/invoices/:id/pdf', async (req, res) => {
-  const inv = await prisma.invoice.findFirst({ where: { id: param(req, 'id'), clientId: clientId(req), status: { not: 'BORRADOR' } } });
-  if (!inv) throw notFound('Factura');
-  const { buffer, filename } = await renderInvoicePdf(inv.id);
-  sendPdf(res, buffer, filename, !req.query.download);
 });
 
 portalRouter.patch('/preferences', async (req, res) => {

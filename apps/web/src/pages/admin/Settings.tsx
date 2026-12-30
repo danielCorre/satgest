@@ -10,7 +10,7 @@ import { useAction, useUrlFilters } from '@/lib/hooks';
 import { MESSAGE_CHANNEL } from '@/lib/labels';
 import { useBranches, useCategories, useDepartments, useSettings, useTaxRates, type Branch, type Category, type Department, type TaxRate } from '@/lib/queries';
 
-type Tab = 'empresa' | 'taller' | 'facturacion' | 'categorias' | 'organizacion' | 'notificaciones' | 'integraciones';
+type Tab = 'empresa' | 'taller' | 'presupuestos' | 'categorias' | 'organizacion' | 'notificaciones' | 'integraciones';
 
 export function SettingsPage() {
   const { can } = useAuth();
@@ -19,14 +19,14 @@ export function SettingsPage() {
   const tab = filters.tab as Tab;
   return (
     <>
-      <PageHeader title="Configuración" subtitle="Datos de la empresa, documentos, facturación, catálogos y comunicaciones" />
+      <PageHeader title="Configuración" subtitle="Datos de la entidad, documentos, presupuestos, catálogos y comunicaciones" />
       <Tabs<Tab>
         value={tab}
         onChange={(v) => setFilter({ tab: v })}
         tabs={[
           { value: 'empresa', label: 'Empresa', hidden: !manage },
           { value: 'taller', label: 'Taller y documentos', hidden: !manage },
-          { value: 'facturacion', label: 'Facturación e IVA', hidden: !manage },
+          { value: 'presupuestos', label: 'Presupuestos e IVA', hidden: !manage },
           { value: 'categorias', label: 'Tipos de equipo', hidden: !manage },
           { value: 'organizacion', label: 'Sucursales y departamentos', hidden: !manage },
           { value: 'notificaciones', label: 'Notificaciones', hidden: !can('templates.manage') && !manage },
@@ -40,7 +40,6 @@ export function SettingsPage() {
           fields={[
             { key: 'defaultRepairDays', label: 'Plazo de reparación estimado (días)', kind: 'num' },
             { key: 'warrantyDays', label: 'Garantía de reparación (días)', kind: 'num', hint: 'Mínimo legal en España: 3 meses (90 días) para reparaciones' },
-            { key: 'hourlyRate', label: 'Precio hora de mano de obra (€, sin IVA)', kind: 'num' },
             { key: 'accessCodeRetentionDays', label: 'Conservar códigos de acceso tras entrega (días)', kind: 'num', hint: 'Pasado este plazo se eliminan automáticamente. 0 = al entregar.' },
             { key: 'labelWidthMm', label: 'Ancho de etiqueta (mm)', kind: 'num' },
             { key: 'labelHeightMm', label: 'Alto de etiqueta (mm)', kind: 'num' },
@@ -52,22 +51,15 @@ export function SettingsPage() {
           ]}
         />
       )}
-      {tab === 'facturacion' && (
+      {tab === 'presupuestos' && (
         <>
           <SettingsForm
-            title="Facturación"
+            title="Presupuestos"
             fields={[
-              { key: 'defaultTaxRate', label: 'IVA por defecto (%)', kind: 'num' },
-              { key: 'paymentTermsDays', label: 'Vencimiento por defecto (días)', kind: 'num' },
               { key: 'quoteValidityDays', label: 'Validez de presupuestos (días)', kind: 'num' },
-              { key: 'invoiceSeries', label: 'Serie de facturas', kind: 'req', hint: 'Ej.: F → F2026-00001' },
-              { key: 'simplifiedSeries', label: 'Serie de simplificadas', kind: 'req' },
-              { key: 'rectificativeSeries', label: 'Serie de rectificativas', kind: 'req' },
-              { key: 'iban', label: 'IBAN para transferencias', kind: 'text', hint: 'Se imprime en las facturas' },
-              { key: 'invoiceFooter', label: 'Pie de factura', kind: 'text', span: 2, hint: 'Ej.: inscripción en el Registro Mercantil' },
-              { key: 'verifactuEnabled', label: 'Sistema VeriFactu activado (registro y envío de facturas a la AEAT)', kind: 'bool', span: 3 },
+              { key: 'defaultTaxRate', label: 'IVA por defecto (%)', kind: 'num' },
+              { key: 'hourlyRate', label: 'Precio hora de mano de obra (€, sin IVA)', kind: 'num', hint: 'Se usa para proponer la mano de obra al crear un presupuesto' },
             ]}
-            note="Las series no deben cambiarse con facturas ya emitidas en el ejercicio. La numeración es correlativa por serie y año."
           />
           <TaxRatesCard />
         </>
@@ -218,7 +210,7 @@ function CompanyTab() {
           { key: 'email', label: 'Correo electrónico', kind: 'text' },
           { key: 'website', label: 'Web', kind: 'text' },
         ]}
-        note="Estos datos aparecen en resguardos, presupuestos, facturas, correos y en la consulta pública de reparaciones."
+        note="Estos datos aparecen en resguardos, presupuestos, correos y en la consulta pública de reparaciones."
       />
       <Card title="Logotipo">
         <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50">
@@ -656,7 +648,6 @@ interface Integrations {
   email: { configured: boolean; host: string | null; from: string | null; ok: boolean; error?: string };
   whatsapp: { configured: boolean; phoneNumberId: string | null };
   storage: { driver: string; bucket: string | null };
-  verifactu: { environment: string; certificate: boolean };
   backups: { pgDump: boolean; dir: string };
 }
 
@@ -703,16 +694,6 @@ function IntegrationsTab() {
             ['Phone number ID', d.whatsapp.phoneNumberId ?? '—'],
             ['Avisos por WhatsApp', settings.data?.notifyByWhatsapp ? 'Activados' : 'Desactivados'],
             ['Variables', 'WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID'],
-          ]}
-        />
-        <IntegrationCard
-          title="VeriFactu (AEAT)"
-          ok={!settings.data?.verifactuEnabled || d.verifactu.certificate}
-          status={!settings.data?.verifactuEnabled ? 'Desactivado' : d.verifactu.certificate ? 'Certificado configurado' : 'Activado: falta certificado para el envío'}
-          lines={[
-            ['Entorno', d.verifactu.environment === 'produccion' ? 'Producción' : 'Pruebas (preproducción AEAT)'],
-            ['Huella encadenada y QR', 'Se generan siempre al emitir'],
-            ['Variables', 'VERIFACTU_ENVIRONMENT, VERIFACTU_CERT_PATH, VERIFACTU_CERT_PASSWORD'],
           ]}
         />
         <IntegrationCard

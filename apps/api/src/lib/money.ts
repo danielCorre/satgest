@@ -2,7 +2,7 @@
  * Cálculo de importes en céntimos enteros (sin errores de coma flotante).
  * - Descuento por línea y descuento global (%).
  * - Base por línea redondeada al céntimo, IVA calculado por tipo sobre la suma de bases
- *   (criterio habitual para el desglose por tipo impositivo en factura).
+ *   (criterio habitual para el desglose por tipo impositivo).
  */
 
 export interface LineInput {

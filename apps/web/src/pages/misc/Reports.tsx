@@ -1,4 +1,4 @@
-import { Boxes, ChartColumn, FileSpreadsheet, FileText, Receipt, Wrench } from 'lucide-react';
+import { ChartColumn, FileSpreadsheet, FileText, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useToast } from '@/components/feedback';
 import { Button, Card, Input, PageHeader, Select } from '@/components/ui';
@@ -51,7 +51,7 @@ export function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Informes" subtitle="Informes en PDF y exportaciones para análisis o para la gestoría" />
+      <PageHeader title="Informes" subtitle="Informes de actividad del servicio técnico en PDF y exportaciones para hoja de cálculo" />
       <Card title="Periodo y filtros" className="mb-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Input label="Desde" type="date" value={p.from} onChange={(e) => setP({ ...p, from: e.target.value })} />
@@ -67,7 +67,7 @@ export function ReportsPage() {
           ))}
         </div>
       </Card>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2">
         {can('reports.view') && (
           <ReportCard icon={<ChartColumn className="size-5" />} title="Informe de actividad" description="Indicadores del periodo, carga por técnico, tipos de avería y listado de reparaciones recibidas.">
             <Button variant="primary" icon={<FileText className="size-4" />} loading={busy === 'activity'} onClick={() => run('activity', '/reports/activity.pdf', period, true)}>
@@ -76,42 +76,12 @@ export function ReportsPage() {
           </ReportCard>
         )}
         {can('reports.view') && (
-          <ReportCard icon={<Wrench className="size-5" />} title="Reparaciones cerradas" description="Detalle de reparaciones entregadas o cerradas: tiempos, horas, coste de materiales y facturación. Para análisis en hoja de cálculo.">
+          <ReportCard icon={<Wrench className="size-5" />} title="Reparaciones cerradas" description="Detalle de reparaciones entregadas o cerradas: tiempos, horas registradas y materiales usados. Para análisis en hoja de cálculo.">
             <Button variant="primary" icon={<FileSpreadsheet className="size-4" />} loading={busy === 'repairs-x'} onClick={() => run('repairs-x', '/reports/repairs', { ...period, format: 'xlsx' })}>
               Excel
             </Button>
             <Button loading={busy === 'repairs-c'} onClick={() => run('repairs-c', '/reports/repairs', { ...period, format: 'csv' })}>
               CSV
-            </Button>
-          </ReportCard>
-        )}
-        {can('dashboard.financial') && (
-          <ReportCard icon={<Receipt className="size-5" />} title="Libro de facturas emitidas" description="Facturas del periodo con desglose de bases e IVA por tipo, cobros y totales. Útil para la liquidación de IVA (modelo 303).">
-            <Button variant="primary" icon={<FileText className="size-4" />} loading={busy === 'billing'} onClick={() => run('billing', '/reports/billing.pdf', period, true)}>
-              Generar PDF
-            </Button>
-            <Button icon={<FileSpreadsheet className="size-4" />} loading={busy === 'inv-x'} onClick={() => run('inv-x', '/invoices', { from: p.from, to: p.to, status: 'EMITIDA,ANULADA', export: 'xlsx' })}>
-              Excel
-            </Button>
-          </ReportCard>
-        )}
-        {can('dashboard.financial') && (
-          <ReportCard icon={<Receipt className="size-5" />} title="Cobros pendientes" description="Facturas emitidas pendientes de cobro, con vencimiento e importes. No depende del periodo.">
-            <Button variant="primary" icon={<FileSpreadsheet className="size-4" />} loading={busy === 'recv'} onClick={() => run('recv', '/reports/receivables', { format: 'xlsx' })}>
-              Excel
-            </Button>
-            <Button loading={busy === 'recv-c'} onClick={() => run('recv-c', '/reports/receivables', { format: 'csv' })}>
-              CSV
-            </Button>
-          </ReportCard>
-        )}
-        {can('inventory.view') && (
-          <ReportCard icon={<Boxes className="size-5" />} title="Inventario valorado" description="Existencias actuales valoradas a precio de compra y productos bajo stock mínimo. No depende del periodo.">
-            <Button variant="primary" icon={<FileText className="size-4" />} loading={busy === 'inventory'} onClick={() => run('inventory', '/reports/inventory.pdf', {}, true)}>
-              Generar PDF
-            </Button>
-            <Button icon={<FileSpreadsheet className="size-4" />} loading={busy === 'inv-p'} onClick={() => run('inv-p', '/inventory/products', { export: 'xlsx' })}>
-              Excel
             </Button>
           </ReportCard>
         )}

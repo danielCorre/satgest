@@ -131,11 +131,11 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
   const [createWarranty, setCreateWarranty] = useState(true);
   const [warrantyDays, setWarrantyDays] = useState<string>('');
   const [notify, setNotify] = useState(true);
-  const [result, setResult] = useState<{ pendingInvoices: number } | null>(null);
+  const [result, setResult] = useState<{ ticket: unknown } | null>(null);
   const repaired = ticket.outcome === 'REPARADO' || ticket.status === 'PENDIENTE_RECOGIDA';
   const m = useAction(
     () =>
-      api.post<{ pendingInvoices: number }>(`/tickets/${ticket.id}/deliver`, {
+      api.post<{ ticket: unknown }>(`/tickets/${ticket.id}/deliver`, {
         deliveredToName: name,
         deliveredToDocument: doc || null,
         deliveryNotes: notes || null,
@@ -146,7 +146,6 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
       }),
     { success: 'Equipo entregado', invalidate: inv(ticket.id), onSuccess: (r) => setResult(r) },
   );
-  const unpaid = ticket.invoices.filter((i) => i.status === 'EMITIDA' && i.paymentStatus !== 'PAGADA');
   return (
     <Modal
       open={open}
@@ -186,20 +185,9 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
           <Alert tone="green" title="Entrega registrada">
             El equipo consta como entregado a {name}.
           </Alert>
-          {result.pendingInvoices > 0 && <Alert tone="orange">Hay {result.pendingInvoices} factura(s) de esta reparación pendientes de cobro.</Alert>}
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {unpaid.length > 0 && (
-            <Alert tone="orange" className="sm:col-span-2" title="Facturas pendientes de cobro">
-              {unpaid.map((i) => i.number).join(', ')}. Registre el cobro en la factura antes o después de la entrega.
-            </Alert>
-          )}
-          {ticket.invoices.length === 0 && ticket.status === 'PENDIENTE_RECOGIDA' && !ticket.isWarranty && (
-            <Alert tone="blue" className="sm:col-span-2">
-              Esta reparación aún no tiene factura. Puede generarla desde la pestaña «Presupuestos y facturas».
-            </Alert>
-          )}
           <Input label="Recoge" required value={name} onChange={(e) => setName(e.target.value)} error={m.fieldErrors.deliveredToName} />
           <Input label="DNI de quien recoge" value={doc} onChange={(e) => setDoc(e.target.value)} />
           <Textarea wrapperClassName="sm:col-span-2" label="Observaciones de la entrega" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />

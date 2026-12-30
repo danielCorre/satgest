@@ -129,10 +129,9 @@ quotesRouter.get('/:id', async (req, res) => {
     include: {
       client: true,
       ticket: { include: { device: { include: { category: true } } } },
-      lines: { orderBy: { position: 'asc' }, include: { product: { select: { id: true, code: true, name: true, stock: true } } } },
+      lines: { orderBy: { position: 'asc' } },
       events: { orderBy: { createdAt: 'asc' }, include: { user: { select: { name: true } } } },
       createdBy: { select: { id: true, name: true } },
-      invoices: { select: { id: true, number: true, status: true, total: true } },
     },
   });
   if (!quote) throw notFound('Presupuesto');
@@ -205,8 +204,6 @@ quotesRouter.post('/:id/decision', requirePermission('quotes.decide'), async (re
 quotesRouter.post('/:id/reopen', requirePermission('quotes.create'), async (req, res) => {
   const quote = await loadQuote(param(req, 'id'));
   if (quote.status === 'BORRADOR' || quote.status === 'APROBADO') throw conflict('Este presupuesto no puede reabrirse');
-  const invoiced = await prisma.invoice.count({ where: { quoteId: quote.id } });
-  if (invoiced) throw conflict('El presupuesto ya está facturado');
   await prisma.$transaction([
     prisma.quote.update({ where: { id: quote.id }, data: { status: 'BORRADOR', decidedAt: null, decisionChannel: null, decisionName: null, decisionComment: null, decisionIp: null, viewedAt: null } }),
     prisma.quoteEvent.create({ data: { quoteId: quote.id, type: 'REABIERTO', userId: req.auth!.user.id } }),

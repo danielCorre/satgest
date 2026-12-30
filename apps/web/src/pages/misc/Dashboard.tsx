@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { CircleCheck, Clock, Euro, Hourglass, PackageOpen, ScanSearch, ShieldCheck, Table2, TriangleExclamationPoint, Wrench } from 'lucide-react';
+import { CircleCheck, Clock, Hourglass, PackageOpen, ScanSearch, ShieldCheck, Table2, TriangleExclamationPoint, Wrench } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Badge, Card, ErrorState, Input, Loading, PageHeader, Select, StatCard } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { fmtDate, fmtMinutes, fmtMoney, fmtNumber, toInputDate } from '@/lib/format';
+import { fmtDate, fmtMinutes, fmtNumber, toInputDate } from '@/lib/format';
 import { INCIDENT, PRIORITY, PRIORITY_TONE, TICKET_STATUS, TICKET_STATUS_TONE, type Priority, type TicketStatus } from '@/lib/labels';
 import { toOptions, useBranches, useTechnicians } from '@/lib/queries';
 
@@ -22,17 +22,6 @@ interface Stats {
   byIncident: { type: string; count: number }[];
   monthly: { month: string; created: number; delivered: number }[];
   technicians: { id: string; name: string; open: number; repaired: number; minutes: number }[];
-  financial: null | {
-    billingTotal: number;
-    billingBase: number;
-    billingPaid: number;
-    invoices: number;
-    pendingCollection: number;
-    overdueCollection: number;
-    quotesPendingAmount: number;
-    monthly: { month: string; total: number; base: number }[];
-    revenueByTech: { id: string | null; name: string; base: number; invoices: number }[];
-  };
 }
 
 interface WorkItem {
@@ -60,7 +49,6 @@ export function DashboardPage() {
   const stats = useQuery({ queryKey: ['dashboard', f], queryFn: () => api.get<Stats>('/dashboard', f) });
   const work = useQuery({ queryKey: ['dashboard', 'worklists'], queryFn: () => api.get<Record<'overdue' | 'pickup' | 'critical' | 'unassigned', WorkItem[]>>('/dashboard/worklists'), refetchInterval: 120_000 });
   const s = stats.data;
-  const fin = s?.financial;
 
   return (
     <>
@@ -100,14 +88,6 @@ export function DashboardPage() {
             <StatCard label="Éxito de reparación" value={s.periodStats.successRate != null ? `${fmtNumber(s.periodStats.successRate * 100, 0)} %` : '—'} hint={`${s.periodStats.closed} cerradas`} tone="gray" />
           </div>
 
-          {fin && (
-            <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Facturado en el periodo (base)" value={fmtMoney(fin.billingBase)} hint={`${fin.invoices} facturas · ${fmtMoney(fin.billingTotal)} con IVA`} icon={<Euro className="size-5" />} tone="navy" onClick={() => navigate(`/facturas?from=${f.from}&to=${f.to}`)} />
-              <StatCard label="Cobrado del periodo" value={fmtMoney(fin.billingPaid)} tone="green" />
-              <StatCard label="Pendiente de cobro" value={fmtMoney(fin.pendingCollection)} hint={fin.overdueCollection ? `${fmtMoney(fin.overdueCollection)} vencido` : 'Nada vencido'} tone={fin.overdueCollection ? 'red' : 'orange'} onClick={() => navigate('/facturas?status=EMITIDA&paymentStatus=PENDIENTE,PARCIAL')} />
-              <StatCard label="Presupuestos pendientes" value={fmtMoney(fin.quotesPendingAmount)} hint="Importe enviado sin respuesta" tone="gray" />
-            </div>
-          )}
 
           <div className="mb-6 grid gap-4 xl:grid-cols-2">
             <ChartCard
@@ -127,35 +107,12 @@ export function DashboardPage() {
                 </LineChart>
               </ResponsiveContainer>
             </ChartCard>
-            {fin ? (
-              <ChartCard
-                title="Facturación mensual"
-                subtitle="Base imponible de facturas emitidas, últimos 12 meses"
-                table={{ head: ['Mes', 'Base imponible', 'Total con IVA'], rows: fin.monthly.map((m) => [monthLabel(m.month), fmtMoney(m.base), fmtMoney(m.total)]) }}
-              >
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={fin.monthly.map((m) => ({ ...m, label: monthLabel(m.month) }))} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke={C.grid} />
-                    <XAxis dataKey="label" tick={{ fill: C.ink2, fontSize: 12 }} axisLine={{ stroke: C.axis }} tickLine={false} />
-                    <YAxis tick={{ fill: C.ink2, fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(v: number) => `${fmtNumber(v)} €`} />
-                    <Tooltip cursor={{ fill: 'rgba(37,125,224,0.06)' }} contentStyle={tooltipStyle} formatter={(v) => [fmtMoney(Number(v)), 'Base imponible']} />
-                    <Bar dataKey="base" name="Base imponible" fill={C.s1} radius={[4, 4, 0, 0]} maxBarSize={28} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </ChartCard>
-            ) : (
-              <Card title="Reparaciones por estado">
+            <Card title="Abiertas por estado">
                 <HBarList items={s.byStatus.filter((b) => !['ENTREGADO', 'CANCELADO'].includes(b.status)).map((b) => ({ label: TICKET_STATUS[b.status], value: b.count, to: `/tickets?status=${b.status}` }))} />
-              </Card>
-            )}
+            </Card>
           </div>
 
-          <div className="mb-6 grid gap-4 lg:grid-cols-3">
-            {fin && (
-              <Card title="Abiertas por estado">
-                <HBarList items={s.byStatus.filter((b) => !['ENTREGADO', 'CANCELADO'].includes(b.status)).map((b) => ({ label: TICKET_STATUS[b.status], value: b.count, to: `/tickets?status=${b.status}` }))} />
-              </Card>
-            )}
+          <div className="mb-6 grid gap-4 lg:grid-cols-2">
             <Card title="Tipo de equipo (periodo)">
               <HBarList items={s.byCategory.map((c) => ({ label: c.name, value: c.count }))} />
             </Card>
@@ -173,7 +130,6 @@ export function DashboardPage() {
                     <th className="th text-right">Abiertas asignadas</th>
                     <th className="th text-right">Reparadas (periodo)</th>
                     <th className="th text-right">Horas registradas (periodo)</th>
-                    {fin && <th className="th text-right">Facturado (base, periodo)</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -183,7 +139,6 @@ export function DashboardPage() {
                       <td className="td text-right">{t.open}</td>
                       <td className="td text-right">{t.repaired}</td>
                       <td className="td text-right">{fmtMinutes(t.minutes)}</td>
-                      {fin && <td className="td text-right">{fmtMoney(fin.revenueByTech.find((r) => r.id === t.id)?.base ?? 0)}</td>}
                     </tr>
                   ))}
                 </tbody>

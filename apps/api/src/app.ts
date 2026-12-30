@@ -8,7 +8,6 @@ import { prisma } from './lib/prisma.js';
 import { csrfProtection, loadSession, requireAuth, requireStaff } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { apiLimiter } from './middleware/rate-limit.js';
-import { appointmentsRouter } from './modules/appointments/routes.js';
 import { auditRouter } from './modules/audit/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { backupsRouter } from './modules/backups/routes.js';
@@ -17,8 +16,6 @@ import { communicationsRouter, notificationsRouter } from './modules/notificatio
 import { dashboardRouter } from './modules/dashboard/routes.js';
 import { devicesRouter } from './modules/devices/routes.js';
 import { filesRouter } from './modules/files/routes.js';
-import { inventoryRouter } from './modules/inventory/routes.js';
-import { invoicesRouter } from './modules/invoices/routes.js';
 import { portalRouter } from './modules/portal/routes.js';
 import { publicRouter } from './modules/public/routes.js';
 import { quotesRouter } from './modules/quotes/routes.js';
@@ -90,10 +87,7 @@ export function createApp() {
   staff.use('/tickets', technicalRouter);
   staff.use('/workshop', workshopRouter);
   staff.use('/quotes', quotesRouter);
-  staff.use('/invoices', invoicesRouter);
-  staff.use('/inventory', inventoryRouter);
   staff.use('/warranties', warrantiesRouter);
-  staff.use('/appointments', appointmentsRouter);
   staff.use('/communications', communicationsRouter);
   staff.use('/dashboard', dashboardRouter);
   staff.use('/reports', reportsRouter);

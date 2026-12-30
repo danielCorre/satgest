@@ -1,11 +1,6 @@
 import type {
-  AppointmentStatus,
-  AppointmentType,
   IncidentType,
-  InvoiceType,
   LineType,
-  PaymentMethod,
-  PaymentStatus,
   QuoteStatus,
   TicketOutcome,
   TicketPriority,
@@ -67,40 +62,6 @@ export const LINE_TYPE_LABELS: Record<LineType, string> = {
   DESPLAZAMIENTO: 'Desplazamiento',
   SERVICIO: 'Servicio',
   OTRO: 'Otro',
-};
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  EFECTIVO: 'Efectivo',
-  TARJETA: 'Tarjeta',
-  TRANSFERENCIA: 'Transferencia bancaria',
-  BIZUM: 'Bizum',
-  DOMICILIACION: 'Domiciliación',
-  OTRO: 'Otro',
-};
-
-export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = { PENDIENTE: 'Pendiente', PARCIAL: 'Pago parcial', PAGADA: 'Pagada' };
-
-export const INVOICE_TYPE_LABELS: Record<InvoiceType, string> = {
-  ORDINARIA: 'Factura',
-  SIMPLIFICADA: 'Factura simplificada',
-  RECTIFICATIVA: 'Factura rectificativa',
-};
-
-export const APPOINTMENT_TYPE_LABELS: Record<AppointmentType, string> = {
-  RECEPCION: 'Recepción de equipo',
-  VISITA_DOMICILIO: 'Visita a domicilio',
-  ENTREGA: 'Entrega',
-  REVISION: 'Revisión',
-  REUNION: 'Reunión',
-  OTRO: 'Otro',
-};
-
-export const APPOINTMENT_STATUS_LABELS: Record<AppointmentStatus, string> = {
-  PROGRAMADA: 'Programada',
-  CONFIRMADA: 'Confirmada',
-  COMPLETADA: 'Completada',
-  CANCELADA: 'Cancelada',
-  NO_PRESENTADO: 'No presentado',
 };
 
 export const fmtDate = (d: Date | null | undefined) =>

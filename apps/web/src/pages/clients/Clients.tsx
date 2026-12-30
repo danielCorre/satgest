@@ -10,7 +10,7 @@ import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
-import { CLIENT_TYPE, CONTACT_CHANNEL, INVOICE_STATUS, INVOICE_STATUS_TONE, PAYMENT_STATUS, PAYMENT_STATUS_TONE, QUOTE_STATUS, QUOTE_STATUS_TONE } from '@/lib/labels';
+import { CLIENT_TYPE, CONTACT_CHANNEL, QUOTE_STATUS, QUOTE_STATUS_TONE } from '@/lib/labels';
 
 type ClientRow = Client & { openTickets: number; _count: { devices: number; tickets: number } };
 
@@ -110,10 +110,10 @@ interface ClientDetail extends Client {
   branch: { id: string; name: string } | null;
   devices: { id: string; brand: string; model: string; serialNumber: string | null; inventoryNumber: string | null; active: boolean; category: { name: string }; _count: { tickets: number }; createdAt: string }[];
   users: { id: string; email: string; name: string; active: boolean; lastLoginAt: string | null; activated: boolean; createdAt: string }[];
-  stats: { openTickets: number; closedTickets: number; totalInvoiced: number; pendingAmount: number; quotesPending: number };
+  stats: { openTickets: number; closedTickets: number; quotesPending: number };
 }
 
-type Tab = 'resumen' | 'equipos' | 'reparaciones' | 'presupuestos' | 'facturas' | 'portal' | 'rgpd';
+type Tab = 'resumen' | 'equipos' | 'reparaciones' | 'presupuestos' | 'portal' | 'rgpd';
 
 export function ClientDetailPage() {
   const { id = '' } = useParams();
@@ -162,12 +162,10 @@ export function ClientDetailPage() {
           )
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
         <StatCard label="Reparaciones abiertas" value={c.stats.openTickets} tone="orange" />
         <StatCard label="Reparaciones cerradas" value={c.stats.closedTickets} tone="green" />
         <StatCard label="Presupuestos pendientes" value={c.stats.quotesPending} tone="orange" />
-        {can('invoices.view') && <StatCard label="Total facturado" value={fmtMoney(c.stats.totalInvoiced)} tone="navy" />}
-        {can('invoices.view') && <StatCard label="Pendiente de cobro" value={fmtMoney(c.stats.pendingAmount)} tone={c.stats.pendingAmount > 0 ? 'red' : 'gray'} />}
       </div>
       <Tabs<Tab>
         value={tab}
@@ -177,7 +175,6 @@ export function ClientDetailPage() {
           { value: 'equipos', label: 'Equipos', count: c.devices.length },
           { value: 'reparaciones', label: 'Reparaciones', count: c.stats.openTickets + c.stats.closedTickets },
           { value: 'presupuestos', label: 'Presupuestos', hidden: !can('quotes.view') },
-          { value: 'facturas', label: 'Facturas', hidden: !can('invoices.view') },
           { value: 'portal', label: 'Acceso al portal', hidden: !can('clients.portal') },
           { value: 'rgpd', label: 'Protección de datos', hidden: !can('clients.delete') },
         ]}
@@ -243,7 +240,6 @@ export function ClientDetailPage() {
       )}
       {tab === 'reparaciones' && <ClientTickets clientId={c.id} />}
       {tab === 'presupuestos' && <ClientQuotes clientId={c.id} />}
-      {tab === 'facturas' && <ClientInvoices clientId={c.id} />}
       {tab === 'portal' && <PortalAccess client={c} />}
       {tab === 'rgpd' && <GdprPanel client={c} />}
       <ClientFormModal open={editing} onClose={() => setEditing(false)} client={c} />
@@ -296,39 +292,6 @@ function ClientQuotes({ clientId }: { clientId: string }) {
   );
 }
 
-interface InvoiceRow {
-  id: string;
-  number: string | null;
-  status: string;
-  paymentStatus: string;
-  issueDate: string | null;
-  total: number;
-  paidAmount: number;
-}
-function ClientInvoices({ clientId }: { clientId: string }) {
-  const navigate = useNavigate();
-  const q = useQuery({ queryKey: ['invoices', { clientId }], queryFn: () => api.get<Paged<InvoiceRow>>('/invoices', { clientId, pageSize: 100 }) });
-  return (
-    <div className="card">
-      <DataTable
-        rows={q.data?.items}
-        loading={q.isLoading}
-        rowKey={(r) => r.id}
-        onRowClick={(r) => navigate(`/facturas/${r.id}`)}
-        empty={<EmptyState title="Sin facturas" />}
-        columns={[
-          { header: 'Nº', cell: (r) => <span className="font-medium">{r.number ?? 'Borrador'}</span> },
-          { header: 'Fecha', cell: (r) => fmtDate(r.issueDate) },
-          { header: 'Total', align: 'right', cell: (r) => fmtMoney(r.total) },
-          { header: 'Cobrado', align: 'right', cell: (r) => fmtMoney(r.paidAmount) },
-          { header: 'Estado', cell: (r) => <Badge tone={INVOICE_STATUS_TONE[r.status]}>{INVOICE_STATUS[r.status]}</Badge> },
-          { header: 'Cobro', cell: (r) => (r.status !== 'EMITIDA' ? '—' : r.total < 0 ? <Badge tone="violet">Abono</Badge> : <Badge tone={PAYMENT_STATUS_TONE[r.paymentStatus]}>{PAYMENT_STATUS[r.paymentStatus]}</Badge>) },
-        ]}
-      />
-    </div>
-  );
-}
-
 function PortalAccess({ client: c }: { client: ClientDetail }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState(c.email ?? '');
@@ -364,7 +327,7 @@ function PortalAccess({ client: c }: { client: ClientDetail }) {
       }
     >
       <p className="mb-3 text-sm text-slate-600">
-        Con acceso al portal, el cliente puede consultar sus reparaciones, aprobar presupuestos, descargar facturas y enviar mensajes. Recibirá un correo para crear su contraseña (enlace válido 7 días).
+        Con acceso al portal, el cliente puede consultar sus reparaciones, aprobar presupuestos y enviar mensajes. Recibirá un correo para crear su contraseña (enlace válido 7 días).
       </p>
       {link && (
         <Alert tone="blue" className="mb-3" title="Enlace de activación / restablecimiento">
@@ -440,21 +403,21 @@ function GdprPanel({ client: c }: { client: ClientDetail }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <Card title="Derecho de acceso y portabilidad">
-        <p className="mb-3 text-sm text-slate-600">Descarga en formato JSON todos los datos del cliente: equipos, reparaciones, presupuestos, facturas, garantías y comunicaciones. La descarga queda registrada en la auditoría.</p>
+        <p className="mb-3 text-sm text-slate-600">Descarga en formato JSON todos los datos del cliente: equipos, reparaciones, presupuestos, garantías y comunicaciones. La descarga queda registrada en la auditoría.</p>
         <Button icon={<Download className="size-4" />} onClick={() => download(`/clients/${c.id}/data-export`).catch(toast.error)}>
           Exportar datos
         </Button>
       </Card>
       <Card title="Derecho de supresión (anonimizar)">
         <p className="mb-3 text-sm text-slate-600">
-          Elimina nombre, NIF, contacto y dirección, los accesos al portal, los mensajes del cliente y los códigos de acceso a sus equipos. Las facturas emitidas se conservan con sus datos fiscales por obligación legal.
+          Elimina nombre, NIF, contacto y dirección, los accesos al portal, los mensajes del cliente y los códigos de acceso a sus equipos. El historial técnico de las reparaciones se conserva sin datos identificativos.
         </p>
         <Button
           variant="danger"
           disabled={!!c.anonymizedAt}
           loading={anonymize.isPending}
           onClick={async () => {
-            const r = await confirm({ title: 'Anonimizar cliente', message: 'Esta acción es irreversible. Se borrarán los datos de contacto, las firmas, los documentos adjuntos, los códigos de acceso y el acceso al portal. Las facturas conservan los datos fiscales que exige la ley. ¿Desea continuar?', danger: true, confirmLabel: 'Anonimizar' });
+            const r = await confirm({ title: 'Anonimizar cliente', message: 'Esta acción es irreversible. Se borrarán los datos de contacto, las firmas, los documentos adjuntos, los códigos de acceso y el acceso al portal. ¿Desea continuar?', danger: true, confirmLabel: 'Anonimizar' });
             if (r.confirmed) anonymize.mutate();
           }}
         >
@@ -462,7 +425,7 @@ function GdprPanel({ client: c }: { client: ClientDetail }) {
         </Button>
       </Card>
       <Card title="Eliminar cliente">
-        <p className="mb-3 text-sm text-slate-600">Solo es posible si el cliente no tiene reparaciones, presupuestos ni facturas. En otro caso, desactívelo o anonimícelo.</p>
+        <p className="mb-3 text-sm text-slate-600">Solo es posible si el cliente no tiene reparaciones ni presupuestos. En otro caso, desactívelo o anonimícelo.</p>
         <Button
           variant="danger"
           icon={<Trash className="size-4" />}

@@ -70,16 +70,16 @@ describe('permisos por rol (RBAC en el servidor)', () => {
     reception = await staff(admin, 'RECEPCION');
   });
 
-  it('el técnico no accede a facturación, usuarios, auditoría ni configuración', async () => {
-    expect((await tech.get('/invoices')).status).toBe(403);
+  it('el técnico no accede a usuarios, auditoría, informes ni configuración', async () => {
+    expect((await tech.get('/reports/activity.pdf')).status).toBe(403);
     expect((await tech.get('/users')).status).toBe(403);
     expect((await tech.get('/audit')).status).toBe(403);
     expect((await tech.patch('/settings/company', { name: 'X' })).status).toBe(403);
   });
 
-  it('el técnico no ve datos financieros en el panel', async () => {
+  it('el panel del técnico solo cuenta sus propias reparaciones', async () => {
     const d = expectStatus(await tech.get('/dashboard'), 200);
-    expect(d.financial).toBeNull();
+    expect(d.kpis.openTickets).toBe(0);
   });
 
   it('recepción gestiona clientes pero no usuarios ni copias de seguridad', async () => {

@@ -1,8 +1,8 @@
 import clsx from 'clsx';
-import { Check, CircleCheck, Download, FileText, MessageSquare, Receipt, ShieldCheck } from 'lucide-react';
+import { Check, CircleCheck, Download, FileText, MessageSquare, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { fmtDate, fmtDateTime, fmtMoney, fmtQty } from '@/lib/format';
-import { INVOICE_TYPE, PAYMENT_STATUS, PAYMENT_STATUS_TONE, QUOTE_STATUS, QUOTE_STATUS_TONE, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
+import { QUOTE_STATUS, QUOTE_STATUS_TONE, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
 import { fileUrl } from '@/lib/api';
 import { Alert, Badge, Button, Card, Checkbox, DefinitionList, Input, Modal, Textarea } from './ui';
 
@@ -38,7 +38,6 @@ export interface PublicTicket {
     decisionName: string | null;
     lines: { description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number; lineBase: number }[];
   }[];
-  invoices: { id: string; number: string; type: string; issueDate: string; total: number; paymentStatus: string; dueDate: string | null }[];
   messages: { id: string; fromClient: boolean; body: string; at: string; author: string | null }[];
   warranty: { startDate: string; endDate: string; status: string; terms: string | null } | null;
 }
@@ -55,7 +54,6 @@ const STAGES: { label: string; statuses: TicketStatus[] }[] = [
 
 export interface ClientActions {
   quotePdfUrl: (quoteId: string) => string;
-  invoicePdfUrl?: (invoiceId: string) => string;
   decide: (quoteId: string, payload: { decision: 'APROBADO' | 'RECHAZADO'; name: string; comment: string | null; accept: boolean }) => Promise<unknown>;
   sendMessage: (body: string) => Promise<unknown>;
   showPhotos?: boolean;
@@ -200,33 +198,6 @@ export function ClientTicketView({ ticket: t, actions }: { ticket: PublicTicket;
         </Card>
       )}
 
-      {t.invoices.length > 0 && (
-        <Card title="Facturas">
-          <ul className="divide-y divide-slate-100">
-            {t.invoices.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div className="flex items-center gap-2">
-                  <Receipt className="size-4 text-slate-400" />
-                  <span className="font-medium">{i.number}</span>
-                  <span className="text-slate-500">
-                    {INVOICE_TYPE[i.type]} · {fmtDate(i.issueDate)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-semibold">{fmtMoney(i.total)}</span>
-                  {i.total < 0 ? <Badge tone="violet">Abono</Badge> : <Badge tone={PAYMENT_STATUS_TONE[i.paymentStatus]}>{PAYMENT_STATUS[i.paymentStatus]}</Badge>}
-                  {actions.invoicePdfUrl && (
-                    <a className="inline-flex items-center gap-1 text-sm link" href={actions.invoicePdfUrl(i.id)} target="_blank" rel="noreferrer">
-                      <Download className="size-4" /> PDF
-                    </a>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {!actions.invoicePdfUrl && <p className="mt-2 text-xs text-slate-500">Puede descargar sus facturas desde el área de clientes o solicitarlas al servicio técnico.</p>}
-        </Card>
-      )}
 
       {t.warranty && (
         <Card title="Garantía">

@@ -86,9 +86,7 @@ export const ACTIVITY: Record<string, string> = {
   FOTO: 'Fotografía',
   MATERIAL: 'Material',
   TIEMPO: 'Tiempo',
-  REPUESTO: 'Repuesto',
   PRESUPUESTO: 'Presupuesto',
-  FACTURA: 'Factura',
   MENSAJE: 'Mensaje',
   ENTREGA: 'Entrega',
   CONTROL_CALIDAD: 'Control de calidad',
@@ -149,38 +147,6 @@ export const LINE_TYPE: Record<string, string> = {
   OTRO: 'Otro',
 };
 
-export const INVOICE_TYPE: Record<string, string> = { ORDINARIA: 'Factura', SIMPLIFICADA: 'Simplificada', RECTIFICATIVA: 'Rectificativa' };
-export const INVOICE_STATUS: Record<string, string> = { BORRADOR: 'Borrador', EMITIDA: 'Emitida', ANULADA: 'Anulada' };
-export const INVOICE_STATUS_TONE: Record<string, Tone> = { BORRADOR: 'gray', EMITIDA: 'blue', ANULADA: 'red' };
-export const PAYMENT_STATUS: Record<string, string> = { PENDIENTE: 'Pendiente', PARCIAL: 'Pago parcial', PAGADA: 'Pagada' };
-export const PAYMENT_STATUS_TONE: Record<string, Tone> = { PENDIENTE: 'orange', PARCIAL: 'amber', PAGADA: 'green' };
-export const PAYMENT_METHOD: Record<string, string> = {
-  EFECTIVO: 'Efectivo',
-  TARJETA: 'Tarjeta',
-  TRANSFERENCIA: 'Transferencia bancaria',
-  BIZUM: 'Bizum',
-  DOMICILIACION: 'Domiciliación',
-  OTRO: 'Otro',
-};
-export const VERIFACTU_STATUS: Record<string, string> = {
-  NO_APLICA: 'No aplica',
-  PENDIENTE: 'Pendiente de envío',
-  ENVIADO: 'Enviado',
-  ACEPTADO: 'Aceptado por la AEAT',
-  RECHAZADO: 'Rechazado por la AEAT',
-};
-
-export const PART_REQUEST_STATUS: Record<string, string> = { SOLICITADO: 'Solicitado', PEDIDO: 'Pedido', RECIBIDO: 'Recibido', CANCELADO: 'Cancelado' };
-export const PART_REQUEST_TONE: Record<string, Tone> = { SOLICITADO: 'orange', PEDIDO: 'blue', RECIBIDO: 'green', CANCELADO: 'gray' };
-export const MOVEMENT_TYPE: Record<string, string> = {
-  ENTRADA: 'Entrada',
-  SALIDA: 'Salida',
-  AJUSTE: 'Ajuste',
-  CONSUMO_TICKET: 'Consumo en reparación',
-  DEVOLUCION_TICKET: 'Devolución de reparación',
-};
-export const SERIAL_STATUS: Record<string, string> = { EN_STOCK: 'En stock', USADO: 'Usado', BAJA: 'Baja' };
-
 export const NOTIFICATION_EVENT: Record<string, string> = {
   EQUIPO_REGISTRADO: 'Equipo registrado',
   TICKET_ABIERTO: 'Ticket abierto',
@@ -191,7 +157,6 @@ export const NOTIFICATION_EVENT: Record<string, string> = {
   REPARACION_TERMINADA: 'Reparación finalizada',
   LISTO_PARA_RECOGER: 'Equipo listo para recoger',
   EQUIPO_ENTREGADO: 'Equipo entregado',
-  FACTURA_EMITIDA: 'Factura emitida',
   MENSAJE_SAT: 'Mensaje del servicio técnico',
   ACCESO_PORTAL: 'Acceso al portal',
   RESTABLECER_CONTRASENA: 'Restablecer contraseña',
@@ -200,28 +165,6 @@ export const MESSAGE_CHANNEL: Record<string, string> = { EMAIL: 'Correo', WHATSA
 export const MESSAGE_STATUS: Record<string, string> = { PENDIENTE: 'Pendiente', ENVIADO: 'Enviado', ERROR: 'Error', NO_CONFIGURADO: 'Canal no configurado' };
 export const MESSAGE_STATUS_TONE: Record<string, Tone> = { PENDIENTE: 'orange', ENVIADO: 'green', ERROR: 'red', NO_CONFIGURADO: 'gray' };
 
-export const APPOINTMENT_TYPE: Record<string, string> = {
-  RECEPCION: 'Recepción de equipo',
-  VISITA_DOMICILIO: 'Visita a domicilio',
-  ENTREGA: 'Entrega',
-  REVISION: 'Revisión',
-  REUNION: 'Reunión',
-  OTRO: 'Otro',
-};
-export const APPOINTMENT_STATUS: Record<string, string> = {
-  PROGRAMADA: 'Programada',
-  CONFIRMADA: 'Confirmada',
-  COMPLETADA: 'Completada',
-  CANCELADA: 'Cancelada',
-  NO_PRESENTADO: 'No presentado',
-};
-export const APPOINTMENT_STATUS_TONE: Record<string, Tone> = {
-  PROGRAMADA: 'blue',
-  CONFIRMADA: 'teal',
-  COMPLETADA: 'green',
-  CANCELADA: 'gray',
-  NO_PRESENTADO: 'red',
-};
 export const BACKUP_STATUS: Record<string, string> = { EN_CURSO: 'En curso', COMPLETADA: 'Completada', ERROR: 'Error' };
 
 export const options = (rec: Record<string, string>) => Object.entries(rec).map(([value, label]) => ({ value, label }));

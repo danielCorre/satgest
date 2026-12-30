@@ -65,12 +65,6 @@ export const DEFAULT_TEMPLATES: Record<NotificationEvent, { EMAIL: Tpl; WHATSAPP
       body: 'Hola {{cliente_nombre}},\n\nLe confirmamos la entrega de su equipo {{equipo}} (orden {{ticket_numero}}). Gracias por confiar en {{empresa_nombre}}.\n\nSi tiene cualquier incidencia relacionada con la reparación, contacte con nosotros en el {{empresa_telefono}}.',
     },
   },
-  FACTURA_EMITIDA: {
-    EMAIL: {
-      subject: 'Factura {{factura_numero}} · {{empresa_nombre}}',
-      body: 'Hola {{cliente_nombre}},\n\nLe adjuntamos la factura {{factura_numero}} por importe de {{factura_total}}.{{#factura_vencimiento}}\nFecha de vencimiento: {{factura_vencimiento}}{{/factura_vencimiento}}{{#portal_url}}\n\nTambién puede descargarla desde el portal de clientes: {{portal_url}}{{/portal_url}}\n\n{{empresa_nombre}}',
-    },
-  },
   MENSAJE_SAT: {
     EMAIL: {
       subject: 'Nuevo mensaje sobre su reparación · {{ticket_numero}}',
@@ -81,7 +75,7 @@ export const DEFAULT_TEMPLATES: Record<NotificationEvent, { EMAIL: Tpl; WHATSAPP
   ACCESO_PORTAL: {
     EMAIL: {
       subject: 'Acceso al portal de clientes de {{empresa_nombre}}',
-      body: 'Hola {{usuario_nombre}},\n\nSe ha creado su acceso al portal de clientes de {{empresa_nombre}}, donde podrá consultar sus reparaciones, presupuestos, facturas y equipos.\n\nPara activar su cuenta y elegir su contraseña, acceda al siguiente enlace (válido durante 7 días):\n{{enlace}}\n\nUn saludo.',
+      body: 'Hola {{usuario_nombre}},\n\nSe ha creado su acceso al portal de clientes de {{empresa_nombre}}, donde podrá consultar sus reparaciones, presupuestos y equipos.\n\nPara activar su cuenta y elegir su contraseña, acceda al siguiente enlace (válido durante 7 días):\n{{enlace}}\n\nUn saludo.',
     },
   },
   RESTABLECER_CONTRASENA: {

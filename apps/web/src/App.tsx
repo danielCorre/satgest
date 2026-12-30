@@ -12,14 +12,11 @@ import { ForgotPasswordPage, LoginPage } from '@/pages/auth/Login';
 import { TokenPage } from '@/pages/auth/TokenPage';
 import { ClientDetailPage, ClientsPage } from '@/pages/clients/Clients';
 import { DeviceDetailPage, DevicesPage } from '@/pages/devices/Devices';
-import { InventoryPage, ProductDetailPage } from '@/pages/inventory/Inventory';
-import { InvoiceDetailPage, InvoicesPage } from '@/pages/invoices/Invoices';
-import { AgendaPage } from '@/pages/misc/Agenda';
 import { CommunicationsPage } from '@/pages/misc/Communications';
 import { ProfilePage } from '@/pages/misc/Profile';
 import { ReportsPage } from '@/pages/misc/Reports';
 import { WarrantiesPage } from '@/pages/misc/Warranties';
-import { PortalDevices, PortalHome, PortalInvoices, PortalQuotes, PortalTicketDetail, PortalTickets } from '@/pages/portal/Portal';
+import { PortalDevices, PortalHome, PortalQuotes, PortalTicketDetail, PortalTickets } from '@/pages/portal/Portal';
 import { QrDeviceRedirect, QrTicketRedirect, TrackingPage } from '@/pages/public/Tracking';
 import { QuoteDetailPage, QuotesPage } from '@/pages/quotes/Quotes';
 import { NewTicketPage } from '@/pages/tickets/NewTicket';
@@ -149,7 +146,6 @@ const router = createBrowserRouter([
           { path: 'reparaciones/:id', element: <PortalTicketDetail /> },
           { path: 'tickets/:id', element: <RedirectWithParam to={(id) => `/portal/reparaciones/${id}`} /> },
           { path: 'presupuestos', element: <PortalQuotes /> },
-          { path: 'facturas', element: <PortalInvoices /> },
           { path: 'equipos', element: <PortalDevices /> },
           { path: 'perfil', element: <ProfilePage /> },
           { path: '*', element: <NotFound /> },
@@ -166,7 +162,6 @@ const router = createBrowserRouter([
           { path: 'tickets', element: <Perm any={['tickets.view']}><TicketsPage /></Perm> },
           { path: 'tickets/nuevo', element: <Perm any={['tickets.create']}><NewTicketPage /></Perm> },
           { path: 'tickets/:id', element: <Perm any={['tickets.view']}><TicketDetailPage /></Perm> },
-          { path: 'agenda', element: <Perm any={['appointments.view']}><AgendaPage /></Perm> },
           { path: 'clientes', element: <Perm any={['clients.view']}><ClientsPage /></Perm> },
           { path: 'clientes/:id', element: <Perm any={['clients.view']}><ClientDetailPage /></Perm> },
           { path: 'equipos', element: <Perm any={['devices.view']}><DevicesPage /></Perm> },
@@ -174,13 +169,8 @@ const router = createBrowserRouter([
           { path: 'garantias', element: <Perm any={['tickets.view']}><WarrantiesPage /></Perm> },
           { path: 'presupuestos', element: <Perm any={['quotes.view']}><QuotesPage /></Perm> },
           { path: 'presupuestos/:id', element: <Perm any={['quotes.view']}><QuoteDetailPage /></Perm> },
-          { path: 'facturas', element: <Perm any={['invoices.view']}><InvoicesPage /></Perm> },
-          { path: 'facturas/:id', element: <Perm any={['invoices.view']}><InvoiceDetailPage /></Perm> },
-          { path: 'inventario', element: <Perm any={['inventory.view']}><InventoryPage /></Perm> },
-          { path: 'inventario/productos/:id', element: <Perm any={['inventory.view']}><ProductDetailPage /></Perm> },
-          { path: 'inventario/solicitudes', element: <Navigate to="/inventario?tab=solicitudes" replace /> },
           { path: 'comunicaciones', element: <Perm any={['communications.view']}><CommunicationsPage /></Perm> },
-          { path: 'informes', element: <Perm any={['reports.view', 'dashboard.financial']}><ReportsPage /></Perm> },
+          { path: 'informes', element: <Perm any={['reports.view']}><ReportsPage /></Perm> },
           { path: 'admin/usuarios', element: <Perm any={['users.manage']}><UsersPage /></Perm> },
           { path: 'admin/configuracion', element: <Perm any={['settings.manage', 'templates.manage']}><SettingsPage /></Perm> },
           { path: 'admin/auditoria', element: <Perm any={['audit.view', 'backups.manage']}><AuditPage /></Perm> },

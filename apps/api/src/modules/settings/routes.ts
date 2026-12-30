@@ -35,17 +35,11 @@ const companySchema = z.object({
   phone: optStr(30),
   email: optEmail,
   website: optStr(200),
-  iban: optStr(40),
   defaultTaxRate: z.coerce.number().min(0).max(100),
   hourlyRate: z.coerce.number().min(0).max(10000),
   quoteValidityDays: z.coerce.number().int().min(1).max(365),
   warrantyDays: z.coerce.number().int().min(0).max(3650),
-  paymentTermsDays: z.coerce.number().int().min(0).max(365),
   defaultRepairDays: z.coerce.number().int().min(1).max(365),
-  invoiceSeries: z.string().trim().regex(/^[A-Z0-9]{1,5}$/, 'Serie: 1-5 letras mayúsculas o números'),
-  simplifiedSeries: z.string().trim().regex(/^[A-Z0-9]{1,5}$/),
-  rectificativeSeries: z.string().trim().regex(/^[A-Z0-9]{1,5}$/),
-  verifactuEnabled: z.boolean(),
   accessCodeRetentionDays: z.coerce.number().int().min(0).max(365),
   requireQualityControl: z.boolean(),
   labelWidthMm: z.coerce.number().int().min(25).max(150),
@@ -53,7 +47,6 @@ const companySchema = z.object({
   receptionConditions: z.string().max(10000),
   quoteConditions: z.string().max(10000),
   deliveryConditions: z.string().max(10000),
-  invoiceFooter: optStr(2000),
   privacyNotice: z.string().max(10000),
   notifyByEmail: z.boolean(),
   notifyByWhatsapp: z.boolean(),
@@ -64,8 +57,6 @@ const companySchema = z.object({
 
 settingsRouter.patch('/company', requirePermission('settings.manage'), async (req, res) => {
   const data = body(req, companySchema.partial());
-  const series = [data.invoiceSeries, data.simplifiedSeries, data.rectificativeSeries].filter(Boolean);
-  if (new Set(series).size !== series.length) throw badRequest('Las series de facturación deben ser distintas entre sí');
   const before = await getCompany();
   const updated = await prisma.companySettings.update({ where: { id: 1 }, data });
   invalidateCompanyCache();
@@ -257,7 +248,6 @@ settingsRouter.get('/integrations', requirePermission('settings.manage'), async 
     email: { configured: env.smtpConfigured, host: env.SMTP_HOST ?? null, from: env.SMTP_FROM ?? null, ...smtp },
     whatsapp: { configured: env.whatsappConfigured, phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID ?? null },
     storage: { driver: env.STORAGE_DRIVER, bucket: env.S3_BUCKET ?? null },
-    verifactu: { environment: env.VERIFACTU_ENVIRONMENT, certificate: Boolean(env.VERIFACTU_CERT_PATH) },
     backups: { pgDump, dir: env.backupDir },
   });
 });

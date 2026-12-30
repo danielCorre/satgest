@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { expectStatus, login, loginAdmin, repairFixture, staff, uid, type Session } from './helpers.js';
+import { expectStatus, login, loginAdmin, repairFixture, uid, type Session } from './helpers.js';
 
 let admin: Session;
 beforeAll(async () => {
@@ -29,7 +29,7 @@ describe('portal del cliente', () => {
 
     expect((await c.get('/clients')).status).toBe(403);
     expect((await c.get(`/tickets/${mine.ticket.id}`)).status).toBe(403);
-    expect((await c.get('/invoices')).status).toBe(403);
+    expect((await c.get('/quotes')).status).toBe(403);
   });
 
   it('el enlace de activación es de un solo uso', async () => {
@@ -48,45 +48,5 @@ describe('portal del cliente', () => {
     const c = await portalUser(client.id);
     expectStatus(await c.post(`/portal/quotes/${q.id}/decision`, { decision: 'APROBADO', name: 'Titular', accept: true }), 200);
     expect(expectStatus(await admin.get(`/quotes/${q.id}`), 200).status).toBe('APROBADO');
-  });
-});
-
-describe('inventario', () => {
-  let tech: Session & { id: string };
-  beforeAll(async () => {
-    tech = await staff(admin, 'TECNICO');
-  });
-
-  it('registra movimientos, impide stock negativo y avisa del mínimo', async () => {
-    const p = expectStatus(await admin.post('/inventory/products', { name: `RAM 16GB ${uid()}`, purchasePrice: 30, salePrice: 55, minStock: 2, initialStock: 3 }), 201);
-    expect(p.code).toMatch(/^ART-/);
-    expect(p.stock).toBe(3);
-
-    expectStatus(await admin.post('/inventory/movements', { productId: p.id, type: 'SALIDA', quantity: 1, reason: 'Venta mostrador' }), 201);
-    expect((await admin.post('/inventory/movements', { productId: p.id, type: 'SALIDA', quantity: 10, reason: 'Excesiva' })).status).toBe(409);
-    const low = expectStatus(await admin.get('/inventory/products?lowStock=true&pageSize=200'), 200);
-    expect(low.items.some((x: { id: string }) => x.id === p.id)).toBe(true);
-
-    const adj = await admin.post('/inventory/movements', { productId: p.id, type: 'AJUSTE', quantity: 5 });
-    expect(adj.status).toBe(400); // el ajuste exige motivo
-    expectStatus(await admin.post('/inventory/movements', { productId: p.id, type: 'AJUSTE', quantity: 5, reason: 'Recuento' }), 201);
-    const after = expectStatus(await admin.get(`/inventory/products/${p.id}`), 200);
-    expect(after.stock).toBe(5);
-    expect(after.movements.map((m: { type: string }) => m.type)).toEqual(expect.arrayContaining(['ENTRADA', 'SALIDA', 'AJUSTE']));
-  });
-
-  it('el material usado en una reparación descuenta stock y se devuelve al quitarlo', async () => {
-    const p = expectStatus(await admin.post('/inventory/products', { name: `Pasta térmica ${uid()}`, salePrice: 8, initialStock: 4 }), 201);
-    const { ticket } = await repairFixture(admin);
-    expectStatus(await tech.post(`/tickets/${ticket.id}/accept`, {}), 200);
-    const m = expectStatus(await tech.post(`/tickets/${ticket.id}/materials`, { productId: p.id, quantity: 1 }), 201);
-    let prod = expectStatus(await admin.get(`/inventory/products/${p.id}`), 200);
-    expect(prod.stock).toBe(3);
-    expect(prod.movements[0].type).toBe('CONSUMO_TICKET');
-    expect((await tech.post(`/tickets/${ticket.id}/materials`, { productId: p.id, quantity: 50 })).status).toBe(409);
-
-    expectStatus(await tech.del(`/tickets/${ticket.id}/materials/${m.id}`), 200);
-    prod = expectStatus(await admin.get(`/inventory/products/${p.id}`), 200);
-    expect(prod.stock).toBe(4);
   });
 });

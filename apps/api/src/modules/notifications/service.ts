@@ -6,7 +6,6 @@ import { formatEUR } from '../../lib/money.js';
 import { fmtDate, fmtDateTime, TICKET_STATUS_LABELS } from '../../lib/labels.js';
 import { prisma } from '../../lib/prisma.js';
 import { sendWhatsapp } from '../../lib/whatsapp.js';
-import { renderInvoicePdf } from '../../lib/pdf/invoice.js';
 import { renderQuotePdf } from '../../lib/pdf/quote.js';
 import type { MessageChannel, NotificationEvent } from '../../generated/prisma/enums.js';
 import type { User } from '../../generated/prisma/client.js';
@@ -21,7 +20,6 @@ export const EVENT_LABELS: Record<NotificationEvent, string> = {
   REPARACION_TERMINADA: 'Reparación terminada',
   LISTO_PARA_RECOGER: 'Equipo listo para recoger',
   EQUIPO_ENTREGADO: 'Equipo entregado',
-  FACTURA_EMITIDA: 'Factura emitida',
   MENSAJE_SAT: 'Mensaje del servicio técnico',
   ACCESO_PORTAL: 'Acceso al portal de clientes',
   RESTABLECER_CONTRASENA: 'Restablecer contraseña',
@@ -48,16 +46,13 @@ export const TEMPLATE_VARIABLES = [
   'presupuesto_numero',
   'presupuesto_total',
   'presupuesto_validez',
-  'factura_numero',
-  'factura_total',
-  'factura_vencimiento',
   'portal_url',
   'enlace',
   'usuario_nombre',
   'mensaje',
 ] as const;
 
-type AttachmentRef = { type: 'quotePdf' | 'invoicePdf'; id: string };
+type AttachmentRef = { type: 'quotePdf'; id: string };
 
 const SECTION = /\{\{([#^])\s*(\w+)\s*\}\}([\s\S]*?)\{\{\/\s*\2\s*\}\}/g;
 
@@ -98,7 +93,6 @@ interface Ctx {
   clientId?: string | null;
   ticketId?: string | null;
   quoteId?: string | null;
-  invoiceId?: string | null;
   extra?: Record<string, string>;
 }
 
@@ -143,10 +137,6 @@ async function buildVars(ctx: Ctx) {
       // Sin reparación asociada no hay consulta pública: la decisión se toma desde el portal (si tiene acceso).
       if (!vars.enlace_seguimiento && vars.portal_url) vars.enlace_seguimiento = `${env.APP_URL}/portal/presupuestos`;
     }
-  }
-  if (ctx.invoiceId) {
-    const i = await prisma.invoice.findUnique({ where: { id: ctx.invoiceId } });
-    if (i) Object.assign(vars, { factura_numero: i.number ?? '', factura_total: formatEUR(i.total), factura_vencimiento: fmtDate(i.dueDate) });
   }
   return { vars: { ...vars, ...(ctx.extra ?? {}) }, client, company };
 }
@@ -243,9 +233,6 @@ async function resolveAttachments(refs: AttachmentRef[] | null) {
   for (const ref of refs) {
     if (ref.type === 'quotePdf') {
       const { buffer, filename } = await renderQuotePdf(ref.id);
-      out.push({ filename, content: buffer, contentType: 'application/pdf' });
-    } else if (ref.type === 'invoicePdf') {
-      const { buffer, filename } = await renderInvoicePdf(ref.id);
       out.push({ filename, content: buffer, contentType: 'application/pdf' });
     }
   }

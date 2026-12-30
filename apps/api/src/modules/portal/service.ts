@@ -20,7 +20,6 @@ export async function publicTicketView(ticketId: string) {
         orderBy: { createdAt: 'desc' },
         include: { lines: { orderBy: { position: 'asc' } } },
       },
-      invoices: { where: { status: { not: 'BORRADOR' } }, orderBy: { issueDate: 'desc' } },
       messages: { orderBy: { createdAt: 'asc' }, include: { author: { select: { name: true } } } },
       warranty: true,
       technicalReport: { select: { diagnosis: true, solution: true, recommendations: true, finalResult: true } },
@@ -59,7 +58,6 @@ export async function publicTicketView(ticketId: string) {
       decisionName: q.decisionName,
       lines: q.lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, discountPct: l.discountPct, taxRate: l.taxRate, lineBase: l.lineBase })),
     })),
-    invoices: t.invoices.map((i) => ({ id: i.id, number: i.number, type: i.type, issueDate: i.issueDate, total: i.total, paymentStatus: i.paymentStatus, dueDate: i.dueDate })),
     messages: t.messages.map((m) => ({ id: m.id, fromClient: m.fromClient, body: m.body, at: m.createdAt, author: m.fromClient ? null : (m.author?.name ?? 'Servicio técnico') })),
     warranty: t.warranty ? { startDate: t.warranty.startDate, endDate: t.warranty.endDate, status: t.warranty.status, terms: t.warranty.terms } : null,
   };

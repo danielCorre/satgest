@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Boxes, FileText, Monitor, Receipt, Search, Ticket, Users } from 'lucide-react';
+import { FileText, Monitor, Search, Ticket, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -12,8 +12,6 @@ interface SearchResult {
   clients: { id: string; code: string; name: string; phone: string | null; email: string | null }[];
   devices: { id: string; brand: string | null; model: string | null; serialNumber: string | null; client: { name: string } }[];
   quotes: { id: string; number: string; status: string; total: number; client: { name: string } }[];
-  invoices: { id: string; number: string | null; status: string; total: number; customerName: string }[];
-  products: { id: string; code: string; name: string; stock: number }[];
 }
 
 interface Hit {
@@ -25,7 +23,7 @@ interface Hit {
   group: string;
 }
 
-/** Buscador global (Ctrl+K): tickets, clientes, equipos, presupuestos, facturas y productos. */
+/** Buscador global (Ctrl+K): tickets, clientes, equipos y presupuestos. */
 export function GlobalSearch() {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -72,8 +70,6 @@ export function GlobalSearch() {
         ...d.clients.map((c) => ({ key: `c${c.id}`, group: 'Clientes', to: `/clientes/${c.id}`, icon: <Users className={ic} />, title: c.name, sub: [c.code, c.phone, c.email].filter(Boolean).join(' · ') })),
         ...d.devices.map((x) => ({ key: `d${x.id}`, group: 'Equipos', to: `/equipos/${x.id}`, icon: <Monitor className={ic} />, title: [x.brand, x.model].filter(Boolean).join(' ') || 'Equipo', sub: `${x.serialNumber ? `S/N ${x.serialNumber} · ` : ''}${x.client.name}` })),
         ...d.quotes.map((x) => ({ key: `q${x.id}`, group: 'Presupuestos', to: `/presupuestos/${x.id}`, icon: <FileText className={ic} />, title: `${x.number} · ${x.client.name}`, sub: `${QUOTE_STATUS[x.status]} · ${fmtMoney(x.total)}` })),
-        ...d.invoices.map((x) => ({ key: `i${x.id}`, group: 'Facturas', to: `/facturas/${x.id}`, icon: <Receipt className={ic} />, title: `${x.number ?? 'Borrador'} · ${x.customerName}`, sub: fmtMoney(x.total) })),
-        ...d.products.map((x) => ({ key: `p${x.id}`, group: 'Inventario', to: `/inventario/productos/${x.id}`, icon: <Boxes className={ic} />, title: `${x.code} · ${x.name}`, sub: `Stock: ${x.stock}` })),
       ]
     : [];
 

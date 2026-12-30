@@ -20,7 +20,7 @@ describe('RGPD: anonimización de clientes', () => {
     expect((await admin.post(`/clients/${client.id}/anonymize`, { confirm: true })).status).toBe(409);
   });
 
-  it('borra datos personales, firmas y acceso al portal, y conserva los datos fiscales de las facturas', async () => {
+  it('borra datos personales, firmas y acceso al portal, y conserva el historial técnico', async () => {
     const { client, ticket } = await repairFixture(admin, { receptionSignature: await signatureDataUrl(), accessCode: '1234' });
     const signature = await prisma.attachment.findFirstOrThrow({ where: { ticketId: ticket.id, kind: 'FIRMA_RECEPCION' } });
     expect((await storage.get(signature.storageKey)).length).toBeGreaterThan(0);

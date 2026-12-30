@@ -9,7 +9,6 @@ const LINKS = [
   { to: '/portal', label: 'Inicio', end: true },
   { to: '/portal/reparaciones', label: 'Reparaciones' },
   { to: '/portal/presupuestos', label: 'Presupuestos' },
-  { to: '/portal/facturas', label: 'Facturas' },
   { to: '/portal/equipos', label: 'Mis equipos' },
 ];
 

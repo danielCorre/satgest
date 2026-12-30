@@ -26,9 +26,7 @@ export interface CompanySettings {
   hourlyRate: number;
   quoteValidityDays: number;
   warrantyDays: number;
-  paymentTermsDays: number;
   defaultRepairDays: number;
-  verifactuEnabled: boolean;
   requireQualityControl: boolean;
   accessCodeRetentionDays: number;
   logoFileId: string | null;

@@ -1,16 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileText, Monitor, Receipt, Ticket } from 'lucide-react';
+import { Download, FileText, Monitor, Ticket } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ClientTicketView, type PublicTicket } from '@/components/ClientTicketView';
 import { Alert, Badge, Card, DataTable, EmptyState, ErrorState, Loading, PageHeader, StatCard } from '@/components/ui';
 import { api } from '@/lib/api';
 import { fmtDate, fmtMoney } from '@/lib/format';
-import { INVOICE_TYPE, PAYMENT_STATUS, PAYMENT_STATUS_TONE, QUOTE_STATUS, QUOTE_STATUS_TONE, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
+import { QUOTE_STATUS, QUOTE_STATUS_TONE, TICKET_STATUS_TONE, type TicketStatus } from '@/lib/labels';
 
 interface Summary {
   client: { id: string; code: string; name: string; email: string | null; phone: string | null; preferredChannel: string; marketingConsent: boolean };
   company: { name: string; phone: string | null; email: string | null; address: string };
-  stats: { open: number; closed: number; quotesPending: number; invoicesPending: number; devices: number };
+  stats: { open: number; closed: number; quotesPending: number; devices: number };
 }
 interface PortalTicket {
   id: string;
@@ -45,10 +45,9 @@ export function PortalHome() {
           </Link>
         </Alert>
       )}
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3">
         <StatCard label="Reparaciones en curso" value={d.stats.open} icon={<Ticket className="size-5" />} onClick={() => navigate('/portal/reparaciones')} />
         <StatCard label="Presupuestos pendientes" value={d.stats.quotesPending} tone="orange" icon={<FileText className="size-5" />} onClick={() => navigate('/portal/presupuestos')} />
-        <StatCard label="Facturas pendientes de pago" value={d.stats.invoicesPending} tone="red" icon={<Receipt className="size-5" />} onClick={() => navigate('/portal/facturas')} />
         <StatCard label="Equipos registrados" value={d.stats.devices} tone="navy" icon={<Monitor className="size-5" />} onClick={() => navigate('/portal/equipos')} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
@@ -120,7 +119,6 @@ export function PortalTicketDetail() {
         actions={{
           showPhotos: true,
           quotePdfUrl: (qid) => `/api/portal/quotes/${qid}/pdf`,
-          invoicePdfUrl: (iid) => `/api/portal/invoices/${iid}/pdf`,
           decide: async (qid, payload) => {
             await api.post(`/portal/quotes/${qid}/decision`, payload);
             await refresh();
@@ -169,54 +167,6 @@ export function PortalQuotes() {
               align: 'right',
               cell: (r) => (
                 <a href={`/api/portal/quotes/${r.id}/pdf`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 link">
-                  <Download className="size-4" /> PDF
-                </a>
-              ),
-            },
-          ]}
-        />
-      </div>
-    </>
-  );
-}
-
-interface PortalInvoice {
-  id: string;
-  number: string;
-  type: string;
-  status: string;
-  issueDate: string;
-  dueDate: string | null;
-  total: number;
-  paidAmount: number;
-  paymentStatus: string;
-  ticket: { id: string; number: string } | null;
-}
-export function PortalInvoices() {
-  const q = useQuery({ queryKey: ['portal', 'invoices'], queryFn: () => api.get<PortalInvoice[]>('/portal/invoices') });
-  return (
-    <>
-      <PageHeader title="Facturas" />
-      <div className="card">
-        <DataTable
-          rows={q.data}
-          loading={q.isLoading}
-          rowKey={(r) => r.id}
-          empty={<EmptyState title="No tiene facturas" />}
-          columns={[
-            { header: 'Nº', cell: (r) => <span className="font-medium">{r.number}</span> },
-            { header: 'Tipo', cell: (r) => INVOICE_TYPE[r.type] },
-            { header: 'Fecha', cell: (r) => fmtDate(r.issueDate) },
-            { header: 'Vencimiento', cell: (r) => fmtDate(r.dueDate) },
-            { header: 'Reparación', cell: (r) => r.ticket?.number ?? '—' },
-            { header: 'Total', align: 'right', cell: (r) => fmtMoney(r.total) },
-            { header: 'Pagado', align: 'right', cell: (r) => fmtMoney(r.paidAmount) },
-            { header: 'Estado', cell: (r) => (r.status === 'ANULADA' ? <Badge tone="red">Anulada</Badge> : r.total < 0 ? <Badge tone="violet">Abono</Badge> : <Badge tone={PAYMENT_STATUS_TONE[r.paymentStatus]}>{PAYMENT_STATUS[r.paymentStatus]}</Badge>) },
-            {
-              header: '',
-              align: 'right',
-              cell: (r) => (
-                <a href={`/api/portal/invoices/${r.id}/pdf?download=1`} className="inline-flex items-center gap-1 link">
                   <Download className="size-4" /> PDF
                 </a>
               ),

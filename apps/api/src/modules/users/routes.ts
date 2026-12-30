@@ -23,7 +23,6 @@ const publicUser = {
   branchId: true,
   departmentId: true,
   clientId: true,
-  hourlyRate: true,
   color: true,
   lastLoginAt: true,
   lockedUntil: true,
@@ -34,7 +33,7 @@ const publicUser = {
   client: { select: { id: true, name: true, code: true } },
 } satisfies Prisma.UserSelect;
 
-/** Técnicos activos (para asignaciones, agenda y filtros). Disponible para todo el personal. */
+/** Técnicos activos (para asignaciones y filtros). Disponible para todo el personal. */
 usersRouter.get('/technicians', requireStaff, async (_req, res) => {
   const users = await prisma.user.findMany({
     where: { active: true, role: { in: ['TECNICO', 'RESPONSABLE_TECNICO'] } },
@@ -84,7 +83,6 @@ const userInput = z.object({
   role: staffRole,
   branchId: optStr(40),
   departmentId: optStr(40),
-  hourlyRate: z.coerce.number().min(0).max(10000).nullable().optional(),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
 });
 

@@ -148,11 +148,9 @@ clientsRouter.get('/:id', requirePermission('clients.view'), async (req, res) =>
   });
   if (!client) throw notFound('Cliente');
 
-  const [openTickets, closedTickets, invoiced, pending, quotesPending] = await Promise.all([
+  const [openTickets, closedTickets, quotesPending] = await Promise.all([
     prisma.ticket.count({ where: { clientId: id, status: { notIn: [...CLOSED] } } }),
     prisma.ticket.count({ where: { clientId: id, status: { in: [...CLOSED] } } }),
-    prisma.invoice.aggregate({ where: { clientId: id, status: { not: 'BORRADOR' } }, _sum: { total: true } }),
-    prisma.invoice.aggregate({ where: { clientId: id, status: 'EMITIDA', paymentStatus: { not: 'PAGADA' }, total: { gt: 0 } }, _sum: { total: true, paidAmount: true } }),
     prisma.quote.count({ where: { clientId: id, status: { in: ['ENVIADO', 'PENDIENTE_APROBACION'] } } }),
   ]);
 
@@ -162,8 +160,6 @@ clientsRouter.get('/:id', requirePermission('clients.view'), async (req, res) =>
     stats: {
       openTickets,
       closedTickets,
-      totalInvoiced: invoiced._sum.total?.toNumber() ?? 0,
-      pendingAmount: (pending._sum.total?.toNumber() ?? 0) - (pending._sum.paidAmount?.toNumber() ?? 0),
       quotesPending,
     },
   });
@@ -192,13 +188,13 @@ clientsRouter.delete('/:id', requirePermission('clients.delete'), async (req, re
   const id = param(req, 'id');
   const client = await prisma.client.findUnique({
     where: { id },
-    include: { _count: { select: { tickets: true, invoices: true, quotes: true } } },
+    include: { _count: { select: { tickets: true, quotes: true } } },
   });
   if (!client) throw notFound('Cliente');
-  const { tickets, invoices, quotes } = client._count;
-  if (tickets || invoices || quotes) {
+  const { tickets, quotes } = client._count;
+  if (tickets || quotes) {
     throw conflict(
-      `El cliente tiene historial (${tickets} tickets, ${quotes} presupuestos, ${invoices} facturas) y no puede eliminarse. Puede desactivarlo o anonimizarlo (RGPD).`,
+      `El cliente tiene historial (${tickets} tickets, ${quotes} presupuestos) y no puede eliminarse. Puede desactivarlo o anonimizarlo (RGPD).`,
     );
   }
   await prisma.$transaction([
@@ -210,7 +206,7 @@ clientsRouter.delete('/:id', requirePermission('clients.delete'), async (req, re
   res.json({ ok: true });
 });
 
-/** Derecho de supresión (RGPD): elimina los datos personales conservando los documentos fiscales. */
+/** Derecho de supresión (RGPD): elimina los datos personales y conserva el historial técnico sin datos identificativos. */
 clientsRouter.post('/:id/anonymize', requirePermission('clients.delete'), async (req, res) => {
   const id = param(req, 'id');
   const { confirm } = body(req, z.object({ confirm: z.literal(true, { message: 'Debe confirmar la anonimización' }) }));
@@ -270,7 +266,6 @@ clientsRouter.get('/:id/data-export', requirePermission('clients.delete'), async
       devices: true,
       tickets: { include: { statusHistory: true, activities: { where: { isPublic: true } }, technicalReport: true, materials: true, messages: true } },
       quotes: { include: { lines: true, events: true } },
-      invoices: { where: { status: { not: 'BORRADOR' } }, include: { lines: true, payments: true } },
       warranties: true,
       outboundMessages: true,
     },

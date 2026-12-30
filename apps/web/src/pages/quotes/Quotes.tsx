@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, Copy, Download, FileSpreadsheet, FileText, Plus, Receipt, RotateCcw, Save, Send, Trash, X } from 'lucide-react';
+import { Check, Copy, Download, FileSpreadsheet, FileText, Plus, RotateCcw, Save, Send, Trash, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useConfirm, useToast } from '@/components/feedback';
@@ -10,7 +10,7 @@ import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMoney, fmtQty, toInputDate } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
-import { DECISION_CHANNEL, INVOICE_STATUS, INVOICE_STATUS_TONE, LINE_TYPE, QUOTE_EVENT, QUOTE_STATUS, QUOTE_STATUS_TONE, options } from '@/lib/labels';
+import { DECISION_CHANNEL, LINE_TYPE, QUOTE_EVENT, QUOTE_STATUS, QUOTE_STATUS_TONE, options } from '@/lib/labels';
 import { useSettings } from '@/lib/queries';
 
 interface QuoteRow {
@@ -166,10 +166,9 @@ interface QuoteDetail {
   createdAt: string;
   client: Client;
   ticket: { id: string; number: string; status: string; device: { brand: string | null; model: string | null; serialNumber: string | null; category: { name: string } } } | null;
-  lines: { id: string; type: string; productId: string | null; description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number; lineBase: number; product: { code: string; name: string; stock: number } | null }[];
+  lines: { id: string; type: string; description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number; lineBase: number }[];
   events: { id: string; type: string; channel: string | null; actorName: string | null; comment: string | null; ip: string | null; createdAt: string; user: { name: string } | null }[];
   createdBy: { id: string; name: string };
-  invoices: { id: string; number: string | null; status: string; total: number }[];
 }
 
 export function QuoteDetailPage() {
@@ -216,19 +215,13 @@ export function QuoteDetailPage() {
     onSuccess: (c) => navigate(`/presupuestos/${c.id}`),
   });
   const remove = useAction(() => api.del(`/quotes/${id}`), { success: 'Borrador eliminado', invalidate: [['quotes']], onSuccess: () => navigate('/presupuestos') });
-  const invoice = useAction(() => api.post<{ id: string }>('/invoices', { clientId: quote!.client.id, quoteId: quote!.id, ticketId: quote!.ticket?.id ?? null }), {
-    success: 'Borrador de factura creado',
-    invalidate: [['invoices'], ['quote', id]],
-    onSuccess: (inv) => navigate(`/facturas/${inv.id}`),
-  });
 
   if (q.isLoading) return <Loading />;
   if (q.isError || !quote) return <ErrorState error={q.error} retry={q.refetch} />;
 
   const pending = quote.status === 'ENVIADO' || quote.status === 'PENDIENTE_APROBACION';
   const expired = new Date(quote.validUntil) < new Date(new Date().setHours(0, 0, 0, 0));
-  const canReopen = can('quotes.create') && !['BORRADOR', 'APROBADO'].includes(quote.status) && quote.invoices.length === 0;
-  const canInvoice = quote.status === 'APROBADO' && can('invoices.create') && quote.invoices.filter((i) => i.status !== 'ANULADA').length === 0;
+  const canReopen = can('quotes.create') && !['BORRADOR', 'APROBADO'].includes(quote.status);
   const markDirty = () => setDirty(true);
 
   return (
@@ -295,11 +288,6 @@ export function QuoteDetailPage() {
                   Registrar rechazo
                 </Button>
               </>
-            )}
-            {canInvoice && (
-              <Button variant="primary" icon={<Receipt className="size-4" />} loading={invoice.isPending} onClick={() => invoice.mutate()}>
-                Facturar
-              </Button>
             )}
           </>
         }
@@ -449,22 +437,6 @@ export function QuoteDetailPage() {
               />
             </Card>
           )}
-          {quote.invoices.length > 0 && (
-            <Card title="Facturas">
-              <ul className="space-y-1 text-sm">
-                {quote.invoices.map((i) => (
-                  <li key={i.id} className="flex items-center justify-between">
-                    <Link to={`/facturas/${i.id}`} className="link">
-                      {i.number ?? 'Borrador'}
-                    </Link>
-                    <span className="flex items-center gap-2">
-                      {fmtMoney(i.total)} <Badge tone={INVOICE_STATUS_TONE[i.status]}>{INVOICE_STATUS[i.status]}</Badge>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
           <Card title="Trazabilidad">
             <ol className="relative space-y-3 border-l border-slate-200 pl-4 text-sm">
               {quote.events.map((e) => (
@@ -503,7 +475,7 @@ function ReadOnlyLines({ lines }: { lines: QuoteDetail['lines'] }) {
       empty={<p className="p-4 text-center text-sm text-slate-500">Sin conceptos</p>}
       columns={[
         { header: 'Tipo', cell: (l) => <span className="text-xs text-slate-500">{LINE_TYPE[l.type]}</span> },
-        { header: 'Concepto', cell: (l) => <>{l.description}{l.product && <span className="ml-1 font-mono text-xs text-slate-400">{l.product.code}</span>}</> },
+        { header: 'Concepto', cell: (l) => l.description },
         { header: 'Cant.', align: 'right', cell: (l) => fmtQty(l.quantity) },
         { header: 'Precio', align: 'right', cell: (l) => fmtMoney(l.unitPrice) },
         { header: 'Dto.', align: 'right', cell: (l) => (l.discountPct ? `${l.discountPct} %` : '') },
