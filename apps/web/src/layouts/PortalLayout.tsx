@@ -30,7 +30,7 @@ export function PortalLayout() {
               </div>
             )}
             <span className="hidden font-semibold text-white sm:inline">{company.data?.name ?? 'Servicio técnico'}</span>
-            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-slate-300">Área de clientes</span>
+            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-white/85">Área de clientes</span>
           </Link>
           <div className="ml-auto flex items-center gap-1 rounded-md bg-white">
             <NotificationBell portal />
@@ -43,7 +43,7 @@ export function PortalLayout() {
               key={l.to}
               to={l.to}
               end={l.end}
-              className={({ isActive }) => clsx('rounded-t-md px-3 py-2 text-sm font-medium whitespace-nowrap', isActive ? 'bg-surface text-brand-900' : 'text-slate-300 hover:text-white')}
+              className={({ isActive }) => clsx('rounded-t-md px-3 py-2 text-sm font-medium whitespace-nowrap', isActive ? 'bg-surface text-brand-900' : 'text-white/85 hover:text-white')}
             >
               {l.label}
             </NavLink>

@@ -49,9 +49,9 @@ async function main() {
     update: {},
     create: {
       id: 1,
-      name: process.env.SEED_COMPANY_NAME?.trim() || 'Mi Servicio Técnico',
-      legalName: process.env.SEED_COMPANY_LEGAL_NAME?.trim() || 'Mi Servicio Técnico S.L.',
-      taxId: process.env.SEED_COMPANY_TAX_ID?.trim() || 'B00000000',
+      name: process.env.SEED_COMPANY_NAME?.trim() || 'Fundación Juan XXIII',
+      legalName: process.env.SEED_COMPANY_LEGAL_NAME?.trim() || 'Fundación Juan XXIII',
+      taxId: process.env.SEED_COMPANY_TAX_ID?.trim() || 'G00000000',
       receptionConditions: RECEPTION_CONDITIONS,
       quoteConditions: QUOTE_CONDITIONS,
       deliveryConditions: DELIVERY_CONDITIONS,

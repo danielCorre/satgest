@@ -90,7 +90,7 @@ export function StaffLayout() {
   const sections = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.perms || can(...i.perms)) })).filter((s) => s.items.length);
 
   const sidebar = (
-    <nav className="flex h-full flex-col bg-brand-900 text-slate-300">
+    <nav className="flex h-full flex-col bg-brand-900 text-white/85">
       <Link to="/" className="flex items-center gap-2.5 px-4 py-4">
         {company.data?.hasLogo ? (
           <img src="/api/public/logo" alt="" className="h-8 max-w-[44px] rounded bg-white object-contain p-0.5" />
@@ -101,13 +101,13 @@ export function StaffLayout() {
         )}
         <div className="min-w-0 leading-tight">
           <p className="truncate font-semibold text-white">{company.data?.name ?? 'SATGest'}</p>
-          <p className="text-[11px] text-slate-400">Servicio técnico</p>
+          <p className="text-[11px] text-white/75">Servicio técnico</p>
         </div>
       </Link>
       <div className="flex-1 space-y-4 overflow-y-auto px-2 pb-4">
         {sections.map((s, i) => (
           <div key={i}>
-            {s.section && <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">{s.section}</p>}
+            {s.section && <p className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-white/75 uppercase">{s.section}</p>}
             <ul className="space-y-0.5">
               {s.items.map((it) => (
                 <li key={it.to}>
@@ -115,7 +115,7 @@ export function StaffLayout() {
                     to={it.to}
                     end={it.end}
                     className={({ isActive }) =>
-                      clsx('flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium', isActive ? 'bg-white/10 text-white' : 'hover:bg-white/5 hover:text-white')
+                      clsx('flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium', isActive ? 'bg-white/15 text-white' : 'hover:bg-white/10 hover:text-white')
                     }
                   >
                     {it.icon}
@@ -127,8 +127,8 @@ export function StaffLayout() {
           </div>
         ))}
       </div>
-      <div className="border-t border-white/10 px-4 py-3 text-xs text-slate-400">
-        <p className="truncate text-slate-200">{user.name}</p>
+      <div className="border-t border-white/15 px-4 py-3 text-xs text-white/75">
+        <p className="truncate text-white">{user.name}</p>
         <p>{user.roleLabel}</p>
       </div>
     </nav>
@@ -159,7 +159,7 @@ export function StaffLayout() {
           </div>
         </header>
         {user.mustChangePassword && (
-          <div className="border-b border-orange-200 bg-orange-50 px-5 py-2 text-sm text-orange-800">
+          <div className="border-b border-amber-200 bg-amber-50 px-5 py-2 text-sm text-amber-900">
             Debe cambiar su contraseña antes de continuar.{' '}
             <Link className="font-semibold underline" to="/perfil">
               Cambiar ahora

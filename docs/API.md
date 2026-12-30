@@ -17,11 +17,11 @@ La aplicación web usa esta misma API, sin endpoints ocultos, así que sirve tam
 Ejemplo con `curl`:
 
 ```bash
-curl -c cj.txt -H 'Content-Type: application/json' -d '{"email":"admin@miempresa.es","password":"…"}' https://sat.miempresa.es/api/auth/login
+curl -c cj.txt -H 'Content-Type: application/json' -d '{"email":"admin@su-dominio.es","password":"…"}' https://sat.su-dominio.es/api/auth/login
 ```
 
 ```bash
-curl -b cj.txt -H 'X-CSRF-Token: <csrfToken>' -H 'Content-Type: application/json' -d '{"name":"Cliente S.L.","taxId":"B12345674","privacyAccepted":true}' https://sat.miempresa.es/api/clients
+curl -b cj.txt -H 'X-CSRF-Token: <csrfToken>' -H 'Content-Type: application/json' -d '{"name":"Cliente S.L.","taxId":"B12345674","privacyAccepted":true}' https://sat.su-dominio.es/api/clients
 ```
 
 Reglas de la sesión:

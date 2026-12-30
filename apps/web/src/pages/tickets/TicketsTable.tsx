@@ -84,7 +84,7 @@ export function TicketsTable({ rows, loading, hideClient }: { rows: TicketRow[] 
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-full" style={{ background: r.assignedTech.color ?? '#94a3b8' }} />
                 {r.assignedTech.name}
-                {!r.acceptedAt && r.status !== 'ENTREGADO' && <span className="text-[11px] text-orange-600">(sin aceptar)</span>}
+                {!r.acceptedAt && r.status !== 'ENTREGADO' && <span className="text-[11px] text-amber-700">(sin aceptar)</span>}
               </span>
             ) : (
               <span className="text-slate-400">Sin asignar</span>

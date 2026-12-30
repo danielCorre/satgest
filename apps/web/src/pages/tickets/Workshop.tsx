@@ -53,7 +53,7 @@ export function WorkshopPage() {
       </div>
       <div className="space-y-4">
         {(pending.data?.items.length ?? 0) > 0 && (
-          <Card title={<span className="text-orange-700">Trabajos asignados pendientes de aceptar</span>} bodyClassName="p-0">
+          <Card title={<span className="text-amber-800">Trabajos asignados pendientes de aceptar</span>} bodyClassName="p-0">
             <TicketsTable rows={pending.data?.items} />
           </Card>
         )}

@@ -6,8 +6,8 @@ import { storage } from '../storage/index.js';
 import type { CompanySettings } from '../../generated/prisma/client.js';
 
 export const C = {
-  navy: '#0f2a4a',
-  blue: '#2563eb',
+  brand: '#9a3412',
+  accent: '#c2410c',
   text: '#0f172a',
   muted: '#64748b',
   line: '#cbd5e1',
@@ -79,7 +79,7 @@ export function drawHeader(
       /* logotipo no válido: se ignora */
     }
   } else {
-    doc.font('Helvetica-Bold').fontSize(16).fillColor(C.navy).text(company.name, left, y, { width: 280 });
+    doc.font('Helvetica-Bold').fontSize(16).fillColor(C.brand).text(company.name, left, y, { width: 280 });
     y = doc.y + 4;
   }
   doc.font('Helvetica-Bold').fontSize(8.5).fillColor(C.text).text(company.legalName, left, y, { width: 280 });
@@ -94,7 +94,7 @@ export function drawHeader(
   let titleSize = 15;
   doc.font('Helvetica-Bold');
   while (titleSize > 10 && doc.fontSize(titleSize).widthOfString(title.toUpperCase()) > boxW) titleSize -= 0.5;
-  doc.fontSize(titleSize).fillColor(C.navy).text(title.toUpperCase(), boxX, top, { width: boxW, align: 'right' });
+  doc.fontSize(titleSize).fillColor(C.brand).text(title.toUpperCase(), boxX, top, { width: boxW, align: 'right' });
   let my = doc.y + 6;
   for (const [k, v] of meta) {
     doc.font('Helvetica').fontSize(8.5).fillColor(C.muted).text(k, boxX, my, { width: 90 });
@@ -102,7 +102,7 @@ export function drawHeader(
     my = doc.y + 2;
   }
   const bottom = Math.max(leftBottom, my) + 10;
-  doc.moveTo(left, bottom).lineTo(left + width, bottom).lineWidth(1.5).strokeColor(C.navy).stroke();
+  doc.moveTo(left, bottom).lineTo(left + width, bottom).lineWidth(1.5).strokeColor(C.brand).stroke();
   doc.y = bottom + 12;
   doc.x = left;
 }
@@ -111,7 +111,7 @@ export function sectionTitle(doc: Doc, text: string) {
   ensureSpace(doc, 40);
   const left = doc.page.margins.left;
   doc.moveDown(0.4);
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.navy).text(text.toUpperCase(), left, doc.y, { characterSpacing: 0.5 });
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.brand).text(text.toUpperCase(), left, doc.y, { characterSpacing: 0.5 });
   const y = doc.y + 2;
   doc.moveTo(left, y).lineTo(left + contentWidth(doc), y).lineWidth(0.5).strokeColor(C.line).stroke();
   doc.y = y + 6;
@@ -172,7 +172,7 @@ export function table(doc: Doc, columns: Column[], rows: string[][], opts: { fon
 
   const drawHeaderRow = () => {
     const y = doc.y;
-    doc.rect(left, y, width, 16).fill(C.navy);
+    doc.rect(left, y, width, 16).fill(C.brand);
     let x = left;
     columns.forEach((c, i) => {
       doc.font('Helvetica-Bold').fontSize(fs).fillColor('#ffffff').text(c.header, x + pad, y + 4, { width: widths[i]! - pad * 2, align: c.align ?? 'left' });
@@ -244,7 +244,7 @@ export function totalsBlock(doc: Doc, rows: [string, string, boolean?][]) {
   ensureSpace(doc, rows.length * 16 + 10);
   for (const [label, value, strong] of rows) {
     const y = doc.y;
-    if (strong) doc.rect(x, y - 2, boxW, 18).fill(C.navy);
+    if (strong) doc.rect(x, y - 2, boxW, 18).fill(C.brand);
     doc.font(strong ? 'Helvetica-Bold' : 'Helvetica').fontSize(strong ? 10 : 8.5).fillColor(strong ? '#ffffff' : C.text);
     doc.text(label, x + 6, y + (strong ? 2 : 0), { width: 120 });
     doc.text(value, x + 120, y + (strong ? 2 : 0), { width: boxW - 126, align: 'right' });

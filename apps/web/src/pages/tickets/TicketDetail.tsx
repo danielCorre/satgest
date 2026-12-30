@@ -325,7 +325,7 @@ function Summary({ t }: { t: TicketDetail }) {
                 'Técnico asignado',
                 t.assignedTech ? (
                   <span key="t">
-                    {t.assignedTech.name} {t.acceptedAt ? <span className="text-xs text-emerald-600">(aceptado {fmtDate(t.acceptedAt)})</span> : <span className="text-xs text-orange-600">(pendiente de aceptar)</span>}
+                    {t.assignedTech.name} {t.acceptedAt ? <span className="text-xs text-emerald-600">(aceptado {fmtDate(t.acceptedAt)})</span> : <span className="text-xs text-amber-700">(pendiente de aceptar)</span>}
                   </span>
                 ) : (
                   'Sin asignar'
@@ -457,7 +457,7 @@ function Messages({ t }: { t: TicketDetail }) {
                 <p className="whitespace-pre-line">{m.body}</p>
                 <p className={clsx('mt-1 text-[11px]', m.fromClient ? 'text-slate-500' : 'text-action-100')}>
                   {m.fromClient ? 'Cliente' : m.author?.name} · {fmtDateTime(m.createdAt)}
-                  {m.fromClient && !m.readAt && <b className="ml-1 text-orange-600">· nuevo</b>}
+                  {m.fromClient && !m.readAt && <b className="ml-1 text-amber-700">· nuevo</b>}
                 </p>
               </div>
             </li>

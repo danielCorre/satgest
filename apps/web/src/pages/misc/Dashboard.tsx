@@ -11,7 +11,7 @@ import { INCIDENT, PRIORITY, PRIORITY_TONE, TICKET_STATUS, TICKET_STATUS_TONE, t
 import { toOptions, useBranches, useTechnicians } from '@/lib/queries';
 
 // Paleta de gráficos (slots categóricos validados para daltonismo en fondo blanco).
-const C = { s1: '#257de0', s2: '#f47230', grid: '#e7e7e7', axis: '#c2c2c2', ink2: '#666666' };
+const C = { s1: '#f47230', s2: '#257de0', grid: '#e7e7e7', axis: '#c2c2c2', ink2: '#666666' };
 
 interface Stats {
   kpis: { openTickets: number; pendingDiagnosis: number; inProgress: number; waitingParts: number; pendingPickup: number; pendingQc: number; overdue: number; quotesPending: number };
@@ -292,7 +292,7 @@ function HBarList({ items }: { items: { label: string; value: number; to?: strin
 }
 
 function WorkList({ title, items, empty, tone, showDate, showPriority }: { title: string; items: WorkItem[]; empty: string; tone: 'red' | 'green' | 'orange' | 'blue'; showDate?: boolean; showPriority?: boolean }) {
-  const dot = { red: 'bg-red-500', green: 'bg-emerald-500', orange: 'bg-orange-500', blue: 'bg-action-500' }[tone];
+  const dot = { red: 'bg-red-500', green: 'bg-emerald-500', orange: 'bg-amber-500', blue: 'bg-action-500' }[tone];
   return (
     <Card
       title={

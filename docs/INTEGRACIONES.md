@@ -33,9 +33,9 @@ Sirve para los avisos al cliente (con el PDF del presupuesto o de la factura adj
 SMTP_HOST=smtp.miproveedor.es
 SMTP_PORT=587
 SMTP_SECURE=false          # true solo para el puerto 465 (TLS implícito); con 587 se usa STARTTLS
-SMTP_USER=sat@miempresa.es
+SMTP_USER=sat@su-dominio.es
 SMTP_PASSWORD=…
-SMTP_FROM="Mi Servicio Técnico <sat@miempresa.es>"
+SMTP_FROM="Fundación Juan XXIII <sat@su-dominio.es>"
 ```
 
 - El canal se considera configurado con `SMTP_HOST` y `SMTP_FROM`. `SMTP_USER` y `SMTP_PASSWORD` solo hacen falta si el servidor exige autenticación.
@@ -143,7 +143,7 @@ Por defecto, las fotos, firmas y documentos se guardan en disco (`STORAGE_DIR`),
 STORAGE_DRIVER=s3
 S3_BUCKET=satgest-archivos
 S3_REGION=eu-west-1
-S3_ENDPOINT=                 # solo para proveedores distintos de AWS, p. ej. https://minio.miempresa.es
+S3_ENDPOINT=                 # solo para proveedores distintos de AWS, p. ej. https://minio.su-dominio.es
 S3_ACCESS_KEY_ID=…
 S3_SECRET_ACCESS_KEY=…
 ```

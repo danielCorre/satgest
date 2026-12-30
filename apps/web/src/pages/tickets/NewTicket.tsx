@@ -235,7 +235,7 @@ export function NewTicketPage() {
             </div>
           </Card>
           <div className="space-y-4">
-            <Card title={<span className="inline-flex items-center gap-1.5"><Lock className="size-4 text-orange-500" /> Código de acceso al equipo</span>}>
+            <Card title={<span className="inline-flex items-center gap-1.5"><Lock className="size-4 text-amber-700" /> Código de acceso al equipo</span>}>
               <p className="mb-3 text-xs text-slate-500">Dato especialmente protegido: se guarda cifrado, solo lo ve el técnico asignado (cada consulta queda registrada) y se elimina automáticamente tras la entrega.</p>
               <div className="grid grid-cols-2 gap-2">
                 <Select options={options(ACCESS_CODE_TYPE)} {...b('accessCodeType')} aria-label="Tipo de código" />

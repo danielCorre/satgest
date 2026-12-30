@@ -444,7 +444,7 @@ export function InvoiceDetailPage() {
             </Alert>
           )}
           {inv.status !== 'BORRADOR' && inv.total >= 0 && (
-            <Card title="Cobros" actions={<span className="text-sm text-slate-500">Pendiente: <strong className={pending > 0 ? 'text-orange-600' : 'text-emerald-600'}>{fmtMoney(pending)}</strong></span>} bodyClassName="p-0">
+            <Card title="Cobros" actions={<span className="text-sm text-slate-500">Pendiente: <strong className={pending > 0 ? 'text-amber-700' : 'text-emerald-600'}>{fmtMoney(pending)}</strong></span>} bodyClassName="p-0">
               <DataTable
                 rows={inv.payments}
                 rowKey={(p) => p.id}
@@ -483,7 +483,7 @@ export function InvoiceDetailPage() {
             <Link to={`/clientes/${inv.client.id}`} className="link font-medium">
               {inv.customerName}
             </Link>
-            <p className="text-sm text-slate-600">{inv.customerTaxId ?? <span className="text-orange-600">Sin NIF</span>}</p>
+            <p className="text-sm text-slate-600">{inv.customerTaxId ?? <span className="text-amber-700">Sin NIF</span>}</p>
             <p className="text-sm text-slate-500">{[inv.customerAddress, [inv.customerPostalCode, inv.customerCity].filter(Boolean).join(' '), inv.customerProvince].filter(Boolean).join(', ') || 'Sin domicilio'}</p>
             {inv.status === 'BORRADOR' && <p className="mt-1 text-xs text-slate-400">Los datos fiscales se fijan al emitir, a partir de la ficha del cliente.</p>}
           </Card>

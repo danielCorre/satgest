@@ -165,7 +165,7 @@ docker compose run --rm app seed
 En producción, publique la aplicación detrás de un proxy inverso con TLS y configure:
 
 ```ini
-APP_URL=https://sat.miempresa.es
+APP_URL=https://sat.su-dominio.es
 TRUST_PROXY=1
 ```
 
@@ -186,7 +186,7 @@ HTTP_PORT=127.0.0.1:8080
 **Caddy** obtiene y renueva el certificado solo:
 
 ```
-sat.miempresa.es {
+sat.su-dominio.es {
     reverse_proxy 127.0.0.1:8080
 }
 ```
@@ -196,15 +196,15 @@ sat.miempresa.es {
 ```nginx
 server {
     listen 80;
-    server_name sat.miempresa.es;
+    server_name sat.su-dominio.es;
     return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name sat.miempresa.es;
-    ssl_certificate     /etc/letsencrypt/live/sat.miempresa.es/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/sat.miempresa.es/privkey.pem;
+    server_name sat.su-dominio.es;
+    ssl_certificate     /etc/letsencrypt/live/sat.su-dominio.es/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sat.su-dominio.es/privkey.pem;
 
     client_max_body_size 160m;   # hasta 10 fotos de 15 MB por subida
 

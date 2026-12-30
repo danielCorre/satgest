@@ -112,7 +112,7 @@ export function QcModal({ ticket, open, onClose }: { ticket: TicketDetail; open:
           <li>
             Pruebas registradas: {ticket.tests.length} {failedTests > 0 && <span className="font-semibold text-red-600">({failedTests} fallidas)</span>}
           </li>
-          <li>Solución documentada: {ticket.technicalReport?.solution ? 'sí' : <span className="font-semibold text-orange-600">no</span>}</li>
+          <li>Solución documentada: {ticket.technicalReport?.solution ? 'sí' : <span className="font-semibold text-amber-700">no</span>}</li>
           <li>Accesorios a devolver: {ticket.accessoriesReceived || 'ninguno'}</li>
         </ul>
         <Textarea label="Observaciones (obligatorias si no se supera)" value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -313,7 +313,7 @@ export function EditTicketModal({ ticket, open, onClose }: { ticket: TicketDetai
         <Input label="Fecha estimada" type="date" {...b('estimatedDate')} />
         {full && <Input label="Importe autorizado sin presupuesto (€)" type="number" min={0} step="0.01" {...b('authorizedAmount')} />}
         {later && (
-          <div className="space-y-2 rounded-md border border-orange-200 bg-orange-50 p-3 sm:col-span-2">
+          <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 sm:col-span-2">
             <Input label="Motivo del retraso (se comunicará al cliente)" {...b('delayReason')} />
             <Checkbox label="Avisar al cliente del retraso" checked={v.notifyDelay} onChange={(e) => f.set('notifyDelay', e.target.checked)} />
           </div>
@@ -361,15 +361,15 @@ export function AccessCodePanel({ ticket }: { ticket: TicketDetail }) {
   const canDelete = can('tickets.accessCode.manage') || (can('tech.work') && ticket.canViewAccessCode);
 
   return (
-    <div className="rounded-md border border-orange-200 bg-orange-50/50 p-3">
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-orange-800">
+    <div className="rounded-md border border-amber-200 bg-amber-50/50 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
         <Lock className="size-3.5" /> Código de acceso al equipo
       </p>
       {ticket.hasAccessCode ? (
         <div className="mt-2 space-y-2">
           <p className="text-sm">
             {ACCESS_CODE_TYPE[ticket.accessCodeType ?? 'OTRO']}:{' '}
-            {revealed ? <code className="rounded bg-white px-2 py-0.5 font-mono text-base tracking-wider ring-1 ring-orange-200">{revealed.code}</code> : <span className="tracking-widest text-slate-400">••••••</span>}
+            {revealed ? <code className="rounded bg-white px-2 py-0.5 font-mono text-base tracking-wider ring-1 ring-amber-200">{revealed.code}</code> : <span className="tracking-widest text-slate-400">••••••</span>}
           </p>
           <div className="flex flex-wrap gap-1">
             {ticket.canViewAccessCode &&

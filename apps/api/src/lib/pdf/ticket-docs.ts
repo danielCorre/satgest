@@ -67,12 +67,12 @@ export async function renderReceiptPdf(ticketId: string) {
   const qr = await qrBuffer(`${env.APP_URL}/seguimiento?numero=${encodeURIComponent(t.number)}`, 260);
   doc.image(qr, right - 90, startY, { width: 90 });
   doc.font('Helvetica').fontSize(7).fillColor(C.muted).text('Consulte el estado en', right - 120, startY + 94, { width: 120, align: 'center' });
-  doc.font('Helvetica').fontSize(7).fillColor(C.blue).text(`${env.APP_URL.replace(/^https?:\/\//, '')}/seguimiento`, right - 120, doc.y, { width: 120, align: 'center' });
+  doc.font('Helvetica').fontSize(7).fillColor(C.accent).text(`${env.APP_URL.replace(/^https?:\/\//, '')}/seguimiento`, right - 120, doc.y, { width: 120, align: 'center' });
   doc.font('Helvetica').fontSize(7.5).fillColor(C.muted).text('Código de consulta', right - 120, doc.y + 4, { width: 120, align: 'center' });
-  doc.font('Helvetica-Bold').fontSize(14).fillColor(C.navy).text(t.trackingCode, right - 120, doc.y, { width: 120, align: 'center', characterSpacing: 2 });
+  doc.font('Helvetica-Bold').fontSize(14).fillColor(C.brand).text(t.trackingCode, right - 120, doc.y, { width: 120, align: 'center', characterSpacing: 2 });
 
   doc.y = startY;
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.navy).text('CLIENTE', left, doc.y);
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.brand).text('CLIENTE', left, doc.y);
   doc.moveDown(0.2);
   const c = t.client;
   doc.font('Helvetica-Bold').fontSize(9).fillColor(C.text).text(`${c.name} (${c.code})`, left, doc.y, { width: 330 });

@@ -80,12 +80,12 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
 function toHtml(text: string, companyName: string) {
   const body = escapeHtml(text)
-    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#2563eb">$1</a>')
+    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#c2410c">$1</a>')
     .replace(/\n/g, '<br>');
   return `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif;color:#0f172a">
   <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
   <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden">
-  <tr><td style="background:#0f2a4a;color:#fff;padding:16px 24px;font-size:18px;font-weight:600">${escapeHtml(companyName)}</td></tr>
+  <tr><td style="background:#9a3412;color:#fff;padding:16px 24px;font-size:18px;font-weight:600">${escapeHtml(companyName)}</td></tr>
   <tr><td style="padding:24px;font-size:14px;line-height:1.6">${body}</td></tr>
   <tr><td style="padding:12px 24px;font-size:11px;color:#64748b;border-top:1px solid #e2e8f0">Este mensaje se ha generado automáticamente desde nuestro sistema de gestión de reparaciones.</td></tr>
   </table></td></tr></table></body></html>`;

@@ -11,7 +11,7 @@ const BTN: Record<ButtonVariant, string> = {
   secondary: 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 shadow-xs',
   danger: 'bg-red-600 text-white hover:bg-red-700 border-transparent shadow-xs',
   success: 'bg-emerald-600 text-white hover:bg-emerald-700 border-transparent shadow-xs',
-  warning: 'bg-orange-500 text-white hover:bg-orange-600 border-transparent shadow-xs',
+  warning: 'bg-amber-500 text-white hover:bg-amber-600 border-transparent shadow-xs',
   ghost: 'bg-transparent text-slate-600 border-transparent hover:bg-slate-100',
 };
 
@@ -60,10 +60,10 @@ export function IconButton({ label, className, ...rest }: ComponentProps<'button
 
 const TONES: Record<Tone, string> = {
   gray: 'bg-slate-100 text-slate-700 ring-slate-200',
-  blue: 'bg-action-50 text-action-700 ring-action-200',
+  blue: 'bg-sky-50 text-sky-800 ring-sky-200',
   navy: 'bg-brand-900 text-white ring-brand-900',
   green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  orange: 'bg-orange-50 text-orange-700 ring-orange-200',
+  orange: 'bg-amber-50 text-amber-800 ring-amber-200',
   amber: 'bg-amber-50 text-amber-800 ring-amber-200',
   red: 'bg-red-50 text-red-700 ring-red-200',
   violet: 'bg-violet-50 text-violet-700 ring-violet-200',
@@ -160,8 +160,8 @@ export function EmptyState({ title, description, action, icon, page }: { title: 
 
 export function Alert({ tone = 'blue', title, children, className }: { tone?: 'blue' | 'orange' | 'red' | 'green'; title?: ReactNode; children?: ReactNode; className?: string }) {
   const cls = {
-    blue: 'border-action-200 bg-action-50 text-action-700',
-    orange: 'border-orange-200 bg-orange-50 text-orange-800',
+    blue: 'border-sky-200 bg-sky-50 text-sky-800',
+    orange: 'border-amber-200 bg-amber-50 text-amber-900',
     red: 'border-red-200 bg-red-50 text-red-700',
     green: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   }[tone];
@@ -466,7 +466,7 @@ export function Pagination({ page, pages, total, onPage }: { page: number; pages
 }
 
 export function StatCard({ label, value, hint, tone = 'blue', icon, onClick }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'blue' | 'green' | 'orange' | 'red' | 'navy' | 'gray'; icon?: ReactNode; onClick?: () => void }) {
-  const accent = { blue: 'text-action-600 bg-action-50', green: 'text-emerald-600 bg-emerald-50', orange: 'text-orange-600 bg-orange-50', red: 'text-red-600 bg-red-50', navy: 'text-brand-900 bg-slate-100', gray: 'text-slate-500 bg-slate-100' }[tone];
+  const accent = { blue: 'text-action-600 bg-action-50', green: 'text-emerald-600 bg-emerald-50', orange: 'text-amber-700 bg-amber-50', red: 'text-red-600 bg-red-50', navy: 'text-brand-900 bg-slate-100', gray: 'text-slate-500 bg-slate-100' }[tone];
   const Comp = onClick ? 'button' : 'div';
   return (
     <Comp onClick={onClick} className={clsx('card flex items-start gap-3 p-4 text-left', onClick && 'transition hover:border-action-200 hover:shadow-sm')}>

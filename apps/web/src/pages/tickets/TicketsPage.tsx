@@ -190,7 +190,7 @@ function Board({ q, techId, branchId }: { q: string; techId: string; branchId: s
               <button
                 key={t.id}
                 onClick={() => navigate(`/tickets/${t.id}`)}
-                className={clsx('rounded-md border bg-white p-2.5 text-left shadow-xs hover:border-action-300', t.priority === 'CRITICA' ? 'border-l-4 border-l-red-500' : t.priority === 'ALTA' ? 'border-l-4 border-l-orange-400' : 'border-slate-200')}
+                className={clsx('rounded-md border bg-white p-2.5 text-left shadow-xs hover:border-action-300', t.priority === 'CRITICA' ? 'border-l-4 border-l-red-500' : t.priority === 'ALTA' ? 'border-l-4 border-l-amber-400' : 'border-slate-200')}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-action-700">{t.number}</span>

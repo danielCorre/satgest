@@ -1,6 +1,8 @@
-# SATGest
+# SATGest · Fundación Juan XXIII
 
-Sistema de ticketing y gestión de reparaciones para un servicio de asistencia técnica (SAT) de equipos informáticos y electrónicos.
+Sistema de ticketing y gestión de reparaciones del servicio de asistencia técnica (SAT) de equipos informáticos y electrónicos, preparado para la Fundación Juan XXIII.
+
+La instalación arranca con el nombre de la fundación (variables `SEED_COMPANY_*`). El CIF, la dirección, el teléfono, el correo y el logotipo se completan en **Administración → Configuración → Empresa**, y aparecen en la aplicación, los PDF y los correos.
 
 Cubre todo el ciclo de una reparación:
 

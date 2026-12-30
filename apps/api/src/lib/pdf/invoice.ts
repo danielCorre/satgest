@@ -51,7 +51,7 @@ export async function renderInvoicePdf(invoiceId: string) {
   }
 
   doc.y = topY;
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.navy).text('DESTINATARIO', left, doc.y);
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.brand).text('DESTINATARIO', left, doc.y);
   doc.moveDown(0.2);
   doc.font('Helvetica-Bold').fontSize(9).fillColor(C.text).text(inv.customerName, left, doc.y, { width: 300 });
   doc.font('Helvetica').fontSize(8.5);

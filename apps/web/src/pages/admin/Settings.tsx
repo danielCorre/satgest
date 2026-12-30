@@ -744,7 +744,7 @@ function IntegrationCard({ title, ok, status, lines, children }: { title: string
     <div className="card p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h3 className="font-semibold">{title}</h3>
-        <span className={clsx('inline-flex items-center gap-1 text-xs font-medium', ok ? 'text-emerald-700' : 'text-orange-700')}>
+        <span className={clsx('inline-flex items-center gap-1 text-xs font-medium', ok ? 'text-emerald-700' : 'text-amber-800')}>
           {ok ? <CircleCheck className="size-4" /> : <CircleX className="size-4" />} {status}
         </span>
       </div>

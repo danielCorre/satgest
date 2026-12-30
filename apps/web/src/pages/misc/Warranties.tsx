@@ -76,7 +76,7 @@ export function WarrantiesPage() {
                   return (
                     <>
                       {fmtDate(w.endDate)}
-                      {w.status === 'ACTIVA' && !w.expired && <span className={`block text-xs ${left <= 15 ? 'text-orange-600' : 'text-slate-500'}`}>quedan {left} días</span>}
+                      {w.status === 'ACTIVA' && !w.expired && <span className={`block text-xs ${left <= 15 ? 'text-amber-700' : 'text-slate-500'}`}>quedan {left} días</span>}
                     </>
                   );
                 },
