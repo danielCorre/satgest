@@ -1,115 +1,60 @@
 # SATGest · Integraciones externas
 
-Las integraciones que necesitan credenciales funcionan en cuanto se configuran: no hay datos simulados. Las credenciales se ponen **solo** en el entorno del servidor de la API:
+SATGest funciona con el plan gratuito de Firebase (Spark), sin servidor propio. Eso determina cómo se comunica con el exterior:
 
-- `apps/api/.env` en una instalación directa;
-- `.env` de la raíz con Docker Compose;
-- **Environment** del servicio en Render o Railway.
+| Comunicación | Cómo se hace | Configuración |
+|---|---|---|
+| Correos de cuentas: invitación al portal y restablecer contraseña | Los envía **Firebase Authentication** automáticamente | Plantilla en la consola de Firebase (abajo) |
+| Avisos a clientes (equipo recibido, presupuesto, listo para recoger…) | La aplicación redacta el mensaje con la plantilla y lo deja en **Comunicaciones**; el personal lo envía con un clic desde su correo o WhatsApp | Plantillas en **Configuración → Notificaciones** |
+| Avisos internos al personal | Campana de notificaciones dentro de la aplicación, en tiempo real | Ninguna |
 
-La web publicada en GitHub Pages no contiene ninguna credencial.
+No hay credenciales en el repositorio ni en la web publicada. La configuración de Firebase que contiene `apps/web/src/firebase-config.ts` es pública por diseño: la seguridad la dan las reglas de Firestore.
 
-Nunca se guardan en la base de datos ni llegan al navegador. Tras cambiar el archivo, reinicie la API (con Docker: `docker compose up -d`).
+**Configuración → Integraciones** (Administrador) muestra el proyecto de Firebase conectado, el estado de las tareas automáticas y un botón para ejecutarlas al momento.
 
-En **Configuración → Integraciones** (Administrador) se ve el estado de cada una:
+## 1. Correos de Firebase Authentication
 
-- correo: configurado o no, con comprobación de la conexión y envío de un correo de prueba;
-- WhatsApp;
-- almacenamiento de archivos y copias de seguridad.
+Firebase envía, desde su propio servidor de correo y sin coste:
 
-Todos los envíos quedan en **Comunicaciones** con su estado:
+- **la invitación al portal del cliente**: al pulsar «Dar acceso al portal» en la ficha del cliente, se crea la cuenta y el cliente recibe un correo para elegir su contraseña;
+- **el restablecimiento de contraseña**: desde «¿Ha olvidado su contraseña?» en el inicio de sesión, o con el botón «Enviar correo para restablecer» en Administración → Usuarios.
+
+Ambos usan la plantilla **Restablecimiento de contraseña**. Para adaptarla, en la consola de Firebase → **Authentication → Plantillas**:
+
+1. Cambie el idioma de la plantilla a **español** (icono del lápiz → idioma).
+2. Escriba el nombre del remitente (el de la entidad) y, si quiere, el asunto y el texto. Puede usar `%APP_NAME%`, `%EMAIL%` y `%LINK%`.
+3. Recomendado: **Personalizar URL de acción** → `https://<usuario>.github.io/satgest/accion`. El enlace abrirá la página de SATGest para elegir la contraseña, con la política de la aplicación (10 caracteres, letras y números) y el acceso directo al inicio de sesión.
+
+El remitente es `noreply@<proyecto>.firebaseapp.com`. Firebase permite usar un dominio propio en **Plantillas → Personalizar dominio**, verificándolo con registros DNS.
+
+Firebase limita los correos que envía al día en el plan gratuito; para el volumen de un servicio técnico no suele ser un problema. Si algún cliente no recibe el correo, que revise la carpeta de correo no deseado.
+
+## 2. Avisos a clientes por correo y WhatsApp
+
+El plan gratuito de Firebase no permite enviar correos ni mensajes de WhatsApp desde el servidor sin intervención. Por eso SATGest los prepara y el personal los envía:
+
+1. Cuando ocurre algo que debe comunicarse (equipo registrado, presupuesto enviado, reparación terminada, mensaje al cliente…), la aplicación redacta el aviso con la plantilla del evento y el **canal preferido del cliente** (correo o WhatsApp), y lo deja **pendiente de enviar** en **Gestión → Comunicaciones**.
+2. Al abrir un aviso:
+   - **Enviar por correo** abre el programa de correo del equipo con el destinatario, el asunto y el texto ya escritos;
+   - **Enviar por WhatsApp** abre WhatsApp (web o aplicación) con el número y el texto. Los números españoles de 9 cifras se completan con el prefijo 34;
+   - **Copiar texto** copia el mensaje para pegarlo donde haga falta.
+3. Tras enviarlo, pulse **Marcar como enviado**. Si no procede, **Descartar**. Ambos estados se pueden deshacer con **Volver a pendiente**.
 
 | Estado | Significado |
 |---|---|
-| Pendiente | En cola |
-| Enviado | Entregado al servidor de correo o a WhatsApp |
-| Error | El envío falló; se guarda el mensaje del proveedor |
-| No configurado | El canal no está configurado; el mensaje queda registrado y se puede reenviar después |
+| Pendiente de enviar | Redactado, falta enviarlo |
+| Enviado | Alguien del personal lo envió y lo marcó (queda su nombre y la fecha) |
+| Descartado | No se va a enviar |
 
-Los envíos con error se reintentan solos cada 5 minutos, hasta 5 intentos durante 48 horas. También se pueden reenviar a mano desde Comunicaciones.
+Si el cliente eligió «Ninguno» como canal preferido, no se prepara ningún aviso.
 
-## 1. Correo electrónico (SMTP)
+Si en el futuro se pasa al plan de pago Blaze, el envío podría automatizarse con Cloud Functions y la extensión «Trigger Email» de Firebase leyendo la colección `outbox`. La aplicación no depende de ello.
 
-Sirve para los avisos al cliente (con el PDF del presupuesto adjunto), la confirmación de las solicitudes recibidas por la entrada web, la activación del portal, la recuperación de contraseña y los avisos internos al personal.
-
-```ini
-SMTP_HOST=smtp.miproveedor.es
-SMTP_PORT=587
-SMTP_SECURE=false          # true solo para el puerto 465 (TLS implícito); con 587 se usa STARTTLS
-SMTP_USER=sat@su-dominio.es
-SMTP_PASSWORD=…
-SMTP_FROM="Fundación Juan XXIII <sat@su-dominio.es>"
-```
-
-- El canal se considera configurado con `SMTP_HOST` y `SMTP_FROM`. `SMTP_USER` y `SMTP_PASSWORD` solo hacen falta si el servidor exige autenticación.
-- **Microsoft 365 / Google Workspace**: use una cuenta con SMTP AUTH habilitado y una contraseña de aplicación, o un servicio de envío (Brevo, Mailgun, Amazon SES, etc.).
-- Configure SPF, DKIM y DMARC del dominio de `SMTP_FROM`; si no, muchos correos acabarán en spam.
-- Pruebe la configuración en **Configuración → Integraciones**: escriba un destinatario y pulse **«Enviar prueba»**.
-
-Qué avisos recibe cada cliente depende de dos ajustes:
-
-- su **canal preferido** en la ficha (Email, WhatsApp, Ambos o Ninguno);
-- los canales activos en **Configuración → Notificaciones**.
-
-Si el cliente prefiere WhatsApp y WhatsApp no está activo, se usa el correo.
-
-## 2. WhatsApp Business (Cloud API de Meta), opcional
-
-1. En [Meta for Developers](https://developers.facebook.com/), cree una aplicación de tipo *Business* y añada el producto **WhatsApp**.
-2. Registre y verifique el número de teléfono de la empresa. Anote el **Phone number ID**.
-3. Cree un **usuario del sistema** en el Business Manager con permiso `whatsapp_business_messaging` y genere un **token permanente**.
-4. Configure el servidor:
-
-   ```ini
-   WHATSAPP_TOKEN=EAAG…
-   WHATSAPP_PHONE_NUMBER_ID=1234567890
-   WHATSAPP_API_VERSION=v21.0
-   WHATSAPP_DEFAULT_COUNTRY_CODE=34   # se antepone a los móviles de 9 cifras sin prefijo
-   ```
-
-5. Active el canal en **Configuración → Notificaciones**.
-
-### Plantillas aprobadas
-
-WhatsApp solo permite mensajes de texto libre en las **24 horas** siguientes al último mensaje del cliente. Para los avisos que inicia la empresa (presupuesto enviado, equipo listo, etc.) hay que usar **plantillas aprobadas por Meta**.
-
-- En el administrador de WhatsApp, cree una plantilla de categoría *Utilidad*, idioma **español (`es`)**, con dos variables en el cuerpo:
-  - `{{1}}`: nombre del cliente;
-  - `{{2}}`: el texto del aviso, que SATGest genera con la plantilla WhatsApp del evento (sin saltos de línea; máximo 1000 caracteres).
-
-  Ejemplo:
-
-  ```
-  Hola {{1}}, le escribimos de su servicio técnico: {{2}}
-  ```
-
-- Cuando Meta la apruebe, escriba su nombre en el campo **«Nombre de la plantilla aprobada en WhatsApp Business»** de cada plantilla WhatsApp, en **Configuración → Notificaciones**. Puede usar la misma plantilla de Meta para todos los eventos.
-- Sin nombre de plantilla, el aviso se envía como texto libre y Meta lo rechazará si el cliente no ha escrito en las últimas 24 horas. El error queda en Comunicaciones.
-
-## 3. Almacenamiento de archivos en S3
-
-Por defecto, las fotos, firmas y documentos se guardan en disco (`STORAGE_DIR`), fuera de la carpeta pública. En servidores cuyo disco se borra en cada despliegue (Render, la mayoría de plataformas gestionadas) es **obligatorio** usar un almacenamiento de objetos compatible con S3 (AWS S3, MinIO, Cloudflare R2, Wasabi…):
-
-```ini
-STORAGE_DRIVER=s3
-S3_BUCKET=satgest-archivos
-S3_REGION=eu-west-1
-S3_ENDPOINT=                 # solo para proveedores distintos de AWS, p. ej. https://<cuenta>.r2.cloudflarestorage.com
-# Con Cloudflare R2: S3_REGION=auto
-S3_ACCESS_KEY_ID=…
-S3_SECRET_ACCESS_KEY=…
-```
-
-- El bucket debe ser **privado**, sin acceso público ni URLs firmadas. La aplicación descarga cada archivo y lo sirve solo tras comprobar los permisos del usuario.
-- Active el **cifrado en reposo** del proveedor (en AWS, SSE-S3 es el predeterminado) y, si es posible, el versionado del bucket.
-- Las credenciales necesitan solo `s3:GetObject`, `s3:PutObject` y `s3:DeleteObject` sobre ese bucket.
-- Con `STORAGE_DRIVER=s3`, **las copias de seguridad de SATGest no incluyen los archivos**, solo la base de datos. Haga copia del bucket con las herramientas del proveedor (replicación o versionado). Consulte [OPERACION.md](OPERACION.md#copias-de-seguridad).
-- Para migrar archivos existentes de disco a S3, copie el contenido de `STORAGE_DIR` al bucket conservando las rutas (por ejemplo, `aws s3 sync ./storage s3://satgest-archivos/`) antes de cambiar `STORAGE_DRIVER`.
-
-## 4. Plantillas de mensajes
+## 3. Plantillas de mensajes
 
 En **Configuración → Notificaciones** hay una plantilla por evento y canal (correo y WhatsApp). Cada una se puede activar o desactivar, editar y restaurar a su texto original (botón **«Restaurar texto original»**).
 
-Eventos: equipo registrado, ticket abierto, solicitud recibida (formulario web), diagnóstico completado, presupuesto enviado y aprobado, reparación retrasada, reparación terminada, equipo listo para recoger, equipo entregado, mensaje del servicio técnico, acceso al portal y restablecimiento de contraseña.
+Eventos: equipo registrado, ticket abierto, solicitud recibida (formulario web), diagnóstico completado, presupuesto enviado y aprobado, reparación retrasada, reparación terminada, equipo listo para recoger, equipo entregado y mensaje del servicio técnico.
 
 ### Variables
 
@@ -117,7 +62,7 @@ Escriba `{{variable}}` para insertar un dato; el editor tiene botones para inser
 
 | Variable | Contenido |
 |---|---|
-| `empresa_nombre`, `empresa_telefono`, `empresa_email`, `empresa_direccion` | Datos de la empresa |
+| `empresa_nombre`, `empresa_telefono`, `empresa_email`, `empresa_direccion` | Datos de la entidad |
 | `cliente_nombre` | Nombre del cliente (persona de contacto si es empresa) |
 | `ticket_numero`, `ticket_estado`, `ticket_problema` | Número, estado y avería del ticket |
 | `fecha_entrada`, `fecha_estimada` | Fecha de recepción y fecha estimada |
@@ -126,7 +71,6 @@ Escriba `{{variable}}` para insertar un dato; el editor tiene botones para inser
 | `diagnostico`, `observaciones` | Diagnóstico y observaciones públicas |
 | `presupuesto_numero`, `presupuesto_total`, `presupuesto_validez` | Datos del presupuesto |
 | `portal_url` | Dirección del portal; solo tiene valor si el cliente tiene acceso al portal |
-| `enlace` | Enlace del aviso (activación del portal, restablecer contraseña) |
 | `usuario_nombre`, `mensaje` | Destinatario y texto de los mensajes del servicio técnico |
 
 ### Bloques condicionales

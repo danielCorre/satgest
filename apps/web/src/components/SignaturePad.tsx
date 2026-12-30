@@ -4,7 +4,7 @@ import { Button } from './ui';
 
 /**
  * Panel de firma manuscrita (ratón, lápiz o dedo). Devuelve la firma como PNG en data URL,
- * que la API valida, recorta y guarda como adjunto privado del ticket.
+ * que la aplicación valida, reduce y guarda como adjunto privado del ticket.
  */
 export function SignaturePad({ onChange, height = 180 }: { onChange: (dataUrl: string | null) => void; height?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);

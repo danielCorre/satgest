@@ -1,10 +1,13 @@
 import clsx from 'clsx';
-import { Wrench } from 'lucide-react';
+import { ShieldCheck, Wrench } from 'lucide-react';
+import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router';
-import { useAuth } from '@/lib/auth';
+import { Button, Checkbox } from '@/components/ui';
+import { api } from '@/lib/api';
+import { useAuth, type SessionUser } from '@/lib/auth';
+import { useAction } from '@/lib/hooks';
 import { useCompany } from '@/lib/queries';
 import { NotificationBell, ProfileMenu } from './StaffLayout';
-import { apiUrl } from '@/lib/api';
 
 const LINKS = [
   { to: '/portal', label: 'Inicio', end: true },
@@ -15,15 +18,15 @@ const LINKS = [
 
 /** Área privada del cliente. */
 export function PortalLayout() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const company = useCompany();
   return (
     <div className="min-h-screen">
       <header className="bg-brand-900">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
           <Link to="/portal" className="flex items-center gap-2.5">
-            {company.data?.hasLogo ? (
-              <img src={apiUrl('/public/logo')} alt="" className="h-8 max-w-[110px] rounded bg-white object-contain p-0.5" />
+            {company.data?.logo ? (
+              <img src={company.data?.logo ?? undefined} alt="" className="h-8 max-w-[110px] rounded bg-white object-contain p-0.5" />
             ) : (
               <div className="flex size-8 items-center justify-center rounded-lg bg-action-500 text-white">
                 <Wrench className="size-4" />
@@ -50,9 +53,30 @@ export function PortalLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <Outlet />
-      </main>
+      <main className="mx-auto max-w-6xl px-4 py-6">{user && !user.privacyAccepted ? <PrivacyConsent privacyNotice={company.data?.privacyNotice ?? ''} /> : <Outlet />}</main>
+    </div>
+  );
+}
+
+/** Primer acceso al portal: el cliente debe aceptar la información sobre protección de datos. */
+function PrivacyConsent({ privacyNotice }: { privacyNotice: string }) {
+  const { setUser } = useAuth();
+  const [accept, setAccept] = useState(false);
+  const save = useAction(() => api.post<{ user: SessionUser }>('/auth/accept-privacy'), { onSuccess: (r) => setUser(r.user) });
+  return (
+    <div className="card mx-auto max-w-2xl p-6">
+      <div className="flex items-center gap-2">
+        <ShieldCheck className="size-5 text-action-600" />
+        <h1 className="text-lg font-semibold">Información sobre protección de datos</h1>
+      </div>
+      <p className="mt-2 text-sm text-slate-600">Antes de usar el área de clientes, lea cómo tratamos sus datos.</p>
+      <div className="mt-4 max-h-80 overflow-y-auto rounded-md border border-slate-200 bg-slate-50 p-3 text-sm whitespace-pre-line text-slate-700">{privacyNotice || 'Sus datos se tratan para gestionar las reparaciones de sus equipos.'}</div>
+      <div className="mt-4">
+        <Checkbox label="He leído y acepto la información sobre protección de datos." checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+      </div>
+      <Button variant="primary" className="mt-4" disabled={!accept} loading={save.isPending} onClick={() => save.mutate()}>
+        Aceptar y continuar
+      </Button>
     </div>
   );
 }

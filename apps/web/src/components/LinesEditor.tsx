@@ -46,7 +46,7 @@ export const toPayload = (lines: LineDraft[]) =>
     taxRate: Number(l.taxRate),
   }));
 
-// Mismo algoritmo que la API (céntimos, redondeo «half away from zero»): solo para previsualizar.
+// Mismo algoritmo que el cálculo de presupuestos (src/backend/core/money.ts; céntimos, redondeo «half away from zero»): solo para previsualizar.
 const r2 = (n: number) => Math.sign(n) * Math.round(Math.abs(n) * 100 + Number.EPSILON) / 100;
 export function previewTotals(lines: LineDraft[], globalDiscountPct: number) {
   const p = toPayload(lines);

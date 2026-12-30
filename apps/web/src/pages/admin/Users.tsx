@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { KeyRound, LockOpen, LogOut, Plus } from 'lucide-react';
+import { KeyRound, LogOut, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useConfirm } from '@/components/feedback';
-import { Alert, Badge, Button, Checkbox, DataTable, EmptyState, ErrorState, Input, Modal, PageHeader, Pagination, SearchInput, Select, Tabs } from '@/components/ui';
+import { Alert, Badge, Button, DataTable, EmptyState, ErrorState, Input, Modal, PageHeader, Pagination, SearchInput, Select, Tabs } from '@/components/ui';
 import { api, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDateTime } from '@/lib/format';
@@ -23,7 +23,6 @@ interface UserRow {
   departmentId: string | null;
   color: string | null;
   lastLoginAt: string | null;
-  lockedUntil: string | null;
   mustChangePassword: boolean;
   createdAt: string;
   branch: { id: string; name: string } | null;
@@ -47,8 +46,7 @@ export function UsersPage() {
   const [resetting, setResetting] = useState<UserRow | null>(null);
   const params = { scope: f.scope, q: f.q, role: f.role, active: f.active === 'all' ? '' : f.active, page: f.page, pageSize: 50 };
   const list = useQuery({ queryKey: ['users', params], queryFn: () => api.get<Paged<UserRow>>('/users', params) });
-  const unlock = useAction((id: string) => api.post(`/users/${id}/unlock`), { success: 'Usuario desbloqueado', invalidate: [['users']] });
-  const logoutAll = useAction((id: string) => api.del<{ revoked: number }>(`/users/${id}/sessions`), { success: (r) => `${r.revoked} sesión(es) cerrada(s)`, invalidate: [['users']] });
+  const logoutAll = useAction((id: string) => api.del(`/users/${id}/sessions`), { success: 'Sesiones cerradas: deberá iniciar sesión de nuevo en todos sus dispositivos', invalidate: [['users']] });
   const toggle = useAction(({ id, active }: { id: string; active: boolean }) => api.patch(`/users/${id}`, { active }), { success: 'Usuario actualizado', invalidate: [['users']] });
   const isStaff = f.scope === 'staff';
 
@@ -88,7 +86,7 @@ export function UsersPage() {
       </div>
       {!isStaff && (
         <Alert tone="blue" className="mb-4">
-          Los accesos al portal se crean desde la ficha del cliente (pestaña «Portal»). El cliente recibe un enlace para activar su cuenta y elegir su contraseña.
+          Los accesos al portal se crean desde la ficha del cliente (pestaña «Portal»). El cliente recibe un correo con un enlace para elegir su contraseña.
         </Alert>
       )}
       <div className="card">
@@ -125,7 +123,6 @@ export function UsersPage() {
                 cell: (u) => (
                   <span className="flex flex-wrap gap-1">
                     {u.active ? <Badge tone="green">Activo</Badge> : <Badge>Desactivado</Badge>}
-                    {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <Badge tone="red">Bloqueado</Badge>}
                     {u.mustChangePassword && isStaff && <Badge tone="orange">Debe cambiar contraseña</Badge>}
                   </span>
                 ),
@@ -135,11 +132,6 @@ export function UsersPage() {
                 align: 'right',
                 cell: (u) => (
                   <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                    {u.lockedUntil && new Date(u.lockedUntil) > new Date() && (
-                      <Button size="sm" variant="ghost" icon={<LockOpen className="size-3.5" />} onClick={() => unlock.mutate(u.id)}>
-                        Desbloquear
-                      </Button>
-                    )}
                     {isStaff && (
                       <Button size="sm" variant="ghost" icon={<KeyRound className="size-3.5" />} onClick={() => setResetting(u)}>
                         Contraseña
@@ -205,7 +197,7 @@ function UserFormModal({ user, onClose }: { user: UserRow | null; onClose: () =>
   const save = useAction(
     () => {
       const payload = {
-        ...clean({ name: v.name, email: v.email, phone: v.phone, branchId: v.branchId, departmentId: v.departmentId }),
+        ...clean({ name: v.name, email: user ? undefined : v.email, phone: v.phone, branchId: v.branchId, departmentId: v.departmentId }),
         role: v.role,
         color: v.color,
       };
@@ -231,7 +223,7 @@ function UserFormModal({ user, onClose }: { user: UserRow | null; onClose: () =>
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Nombre completo" required value={v.name} onChange={(x) => set({ name: x.target.value })} error={e.name} />
-        <Input label="Correo electrónico (usuario)" type="email" required value={v.email} onChange={(x) => set({ email: x.target.value })} error={e.email} />
+        <Input label="Correo electrónico (usuario)" type="email" required disabled={!!user} value={v.email} onChange={(x) => set({ email: x.target.value })} error={e.email} hint={user ? 'El correo de acceso no se puede cambiar.' : undefined} />
         <Input label="Teléfono" value={v.phone} onChange={(x) => set({ phone: x.target.value })} />
         <Select label="Rol" value={v.role} onChange={(x) => set({ role: x.target.value })} options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE[r]! }))} hint={ROLE_HELP[v.role]} />
         <Select label="Sucursal" value={v.branchId} onChange={(x) => set({ branchId: x.target.value })} placeholder="Sin asignar" options={toOptions(branches.data)} />
@@ -271,10 +263,8 @@ function UserFormModal({ user, onClose }: { user: UserRow | null; onClose: () =>
 }
 
 function ResetPasswordModal({ user, onClose }: { user: UserRow; onClose: () => void }) {
-  const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
-  const reset = useAction(() => api.post(`/users/${user.id}/reset-password`, { password }), {
-    success: 'Contraseña restablecida. Se han cerrado sus sesiones.',
+  const reset = useAction(() => api.post(`/users/${user.id}/reset-password`), {
+    success: `Enviado a ${user.email} el enlace para elegir una contraseña nueva`,
     invalidate: [['users']],
     onSuccess: onClose,
   });
@@ -288,16 +278,15 @@ function ResetPasswordModal({ user, onClose }: { user: UserRow; onClose: () => v
         <>
           <Button onClick={onClose}>Cancelar</Button>
           <Button variant="primary" loading={reset.isPending} onClick={() => reset.mutate()}>
-            Restablecer
+            Enviar enlace
           </Button>
         </>
       }
     >
-      <div className="grid gap-3">
-        <Input label="Nueva contraseña temporal" type={show ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={reset.fieldErrors.password} />
-        <Checkbox label="Mostrar" checked={show} onChange={(e) => setShow(e.target.checked)} />
-        <p className="text-xs text-slate-500">Comuníquesela por un canal seguro. Se le pedirá cambiarla al iniciar sesión y el bloqueo por intentos fallidos se reinicia.</p>
-      </div>
+      <p className="text-sm text-slate-600">
+        Se enviará a <span className="font-medium">{user.email}</span> un correo con un enlace para elegir una contraseña nueva. Por seguridad, nadie más (tampoco la administración) conoce ni puede ver su contraseña.
+      </p>
+      <p className="mt-2 text-xs text-slate-500">Si sospecha que alguien conoce su contraseña, use también «Sesiones» para cerrar las sesiones abiertas.</p>
     </Modal>
   );
 }

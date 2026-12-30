@@ -163,8 +163,8 @@ export const NOTIFICATION_EVENT: Record<string, string> = {
   RESTABLECER_CONTRASENA: 'Restablecer contraseña',
 };
 export const MESSAGE_CHANNEL: Record<string, string> = { EMAIL: 'Correo', WHATSAPP: 'WhatsApp' };
-export const MESSAGE_STATUS: Record<string, string> = { PENDIENTE: 'Pendiente', ENVIADO: 'Enviado', ERROR: 'Error', NO_CONFIGURADO: 'Canal no configurado' };
-export const MESSAGE_STATUS_TONE: Record<string, Tone> = { PENDIENTE: 'orange', ENVIADO: 'green', ERROR: 'red', NO_CONFIGURADO: 'gray' };
+export const MESSAGE_STATUS: Record<string, string> = { PENDIENTE: 'Pendiente de enviar', ENVIADO: 'Enviado', DESCARTADO: 'Descartado', ERROR: 'Error', NO_CONFIGURADO: 'Canal no configurado' };
+export const MESSAGE_STATUS_TONE: Record<string, Tone> = { PENDIENTE: 'orange', ENVIADO: 'green', DESCARTADO: 'gray', ERROR: 'red', NO_CONFIGURADO: 'gray' };
 
 export const BACKUP_STATUS: Record<string, string> = { EN_CURSO: 'En curso', COMPLETADA: 'Completada', ERROR: 'Error' };
 

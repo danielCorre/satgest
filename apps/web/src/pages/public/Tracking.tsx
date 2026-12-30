@@ -3,10 +3,9 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { ClientTicketView, type PublicTicket } from '@/components/ClientTicketView';
 import { Alert, Button, Input, Loading } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, openDocument } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PublicShell } from '@/layouts/PublicShell';
-import { apiUrl } from '@/lib/api';
 
 /** Consulta pública del estado de una reparación con número + código del resguardo. */
 export function TrackingPage() {
@@ -42,7 +41,7 @@ export function TrackingPage() {
           <ClientTicketView
             ticket={q.data}
             actions={{
-              openQuotePdf: (id) => window.open(apiUrl(`/public/track/quotes/${id}/pdf?number=${encodeURIComponent(creds.number)}&code=${encodeURIComponent(creds.code)}`), '_blank', 'noopener'),
+              openQuotePdf: (id) => void openDocument(`/public/track/quotes/${id}/pdf`, { number: creds.number, code: creds.code }).catch((e: Error) => alert(e.message)),
               decide: async (id, payload) => {
                 await api.post(`/public/track/quotes/${id}/decision`, { ...creds, ...payload });
                 await refresh();

@@ -142,7 +142,7 @@ interface PortalQuote {
   issueDate: string;
   validUntil: string;
   total: number;
-  ticket: { id: string; number: string } | null;
+  ticket: { id: string; number: string; trackingId: string | null } | null;
 }
 export function PortalQuotes() {
   const openDoc = useOpenDocument();
@@ -157,7 +157,7 @@ export function PortalQuotes() {
           loading={q.isLoading}
           rowKey={(r) => r.id}
           empty={<EmptyState title="No tiene presupuestos" />}
-          onRowClick={(r) => r.ticket && navigate(`/portal/reparaciones/${r.ticket.id}`)}
+          onRowClick={(r) => r.ticket?.trackingId && navigate(`/portal/reparaciones/${r.ticket.trackingId}`)}
           columns={[
             { header: 'Nº', cell: (r) => <span className="font-medium">{r.number}</span> },
             { header: 'Reparación', cell: (r) => r.ticket?.number ?? '—' },

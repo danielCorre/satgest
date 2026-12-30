@@ -5,6 +5,8 @@ import { App } from './App';
 import { FeedbackProvider } from './components/feedback';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
+import { firebaseConfigured } from './lib/backend';
+import { NotConfiguredPage } from './pages/auth/Setup';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -20,6 +22,9 @@ const queryClient = new QueryClient({
 });
 
 createRoot(document.getElementById('root')!).render(
+  !firebaseConfigured ? (
+    <NotConfiguredPage />
+  ) : (
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <FeedbackProvider>
@@ -28,5 +33,6 @@ createRoot(document.getElementById('root')!).render(
         </AuthProvider>
       </FeedbackProvider>
     </QueryClientProvider>
-  </StrictMode>,
+  </StrictMode>
+  ),
 );

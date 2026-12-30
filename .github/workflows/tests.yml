@@ -1,0 +1,32 @@
+# Pruebas automáticas: el backend de la aplicación contra los emuladores de Firebase, con las
+# reglas de seguridad reales (firestore.rules).
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Instalar dependencias
+        run: npm ci --no-audit --no-fund
+      - name: Comprobar tipos
+        run: npm run typecheck
+      - name: Pruebas con los emuladores de Firebase
+        run: npm test

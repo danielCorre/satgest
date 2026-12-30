@@ -13,7 +13,11 @@ export interface PublicCompany {
   website: string | null;
   address: string;
   hasLogo: boolean;
+  /** Logotipo como imagen (data URL), o null. */
+  logo: string | null;
   privacyNotice: string;
+  /** false mientras no se haya hecho la instalación inicial. */
+  installed?: boolean;
 }
 export const useCompany = () => useQuery({ queryKey: ['public-company'], queryFn: () => api.get<PublicCompany>('/public/company'), staleTime: STALE });
 

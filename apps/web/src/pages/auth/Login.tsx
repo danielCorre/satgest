@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { Alert, Button, Input } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, takeLogoutReason } from '@/lib/api';
 import { useAuth, type SessionUser } from '@/lib/auth';
 import { PublicShell } from '@/layouts/PublicShell';
+import { useSetupStatus } from './Setup';
 
 /** Destino tras iniciar sesión: cambio de contraseña obligatorio, página solicitada o inicio según el rol. */
 function destination(u: SessionUser, from?: string) {
@@ -18,11 +19,14 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice] = useState(takeLogoutReason);
   const [busy, setBusy] = useState(false);
   const from = (loc.state as { from?: string } | null)?.from;
+  const setup = useSetupStatus();
 
   // Al establecerse la sesión, el propio renderizado redirige (una sola navegación, sin carreras).
   if (user) return <Navigate to={destination(user, from)} replace />;
+  if (setup.data?.needsSetup) return <Navigate to="/instalacion" replace />;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,7 +47,7 @@ export function LoginPage() {
         <h1 className="text-lg font-semibold">Iniciar sesión</h1>
         <p className="mt-1 text-sm text-slate-500">Acceso para el personal del servicio técnico y clientes con cuenta.</p>
         <form onSubmit={submit} className="mt-5 space-y-4">
-          {error && <Alert tone="red">{error}</Alert>}
+          {error ? <Alert tone="red">{error}</Alert> : notice && <Alert tone="orange">{notice}</Alert>}
           <Input label="Correo electrónico" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
           <Input label="Contraseña" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Button type="submit" variant="primary" className="w-full" loading={busy}>
@@ -97,7 +101,7 @@ export function ForgotPasswordPage() {
               }
             }}
           >
-            <p className="text-sm text-slate-500">Indique el correo de su cuenta y le enviaremos un enlace para crear una nueva contraseña (válido durante 1 hora).</p>
+            <p className="text-sm text-slate-500">Indique el correo de su cuenta y le enviaremos un enlace para crear una nueva contraseña. Revise también la carpeta de correo no deseado.</p>
             {error && <Alert tone="red">{error}</Alert>}
             <Input label="Correo electrónico" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
             <Button type="submit" variant="primary" className="w-full" loading={busy}>

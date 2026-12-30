@@ -1,15 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { CircleCheck, CircleX, ImageUp, Pencil, Plus, Save, Send, Trash } from 'lucide-react';
+import { CircleCheck, CircleX, ImageUp, Pencil, Play, Plus, Save, Trash } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useConfirm, useToast } from '@/components/feedback';
 import { Alert, Badge, Button, Card, Checkbox, DataTable, ErrorState, Input, Loading, Modal, PageHeader, Tabs, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
+import { fmtDateTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 import { useAction, useUrlFilters } from '@/lib/hooks';
 import { MESSAGE_CHANNEL } from '@/lib/labels';
-import { useBranches, useCategories, useDepartments, useSettings, useTaxRates, type Branch, type Category, type Department, type TaxRate } from '@/lib/queries';
-import { apiUrl } from '@/lib/api';
+import { useBranches, useCategories, useCompany, useDepartments, useSettings, useTaxRates, type Branch, type Category, type Department, type TaxRate } from '@/lib/queries';
 
 type Tab = 'empresa' | 'taller' | 'presupuestos' | 'categorias' | 'organizacion' | 'notificaciones' | 'integraciones';
 
@@ -78,10 +78,10 @@ export function SettingsPage() {
             <SettingsForm
               title="Canales de aviso al cliente"
               fields={[
-                { key: 'notifyByEmail', label: 'Enviar avisos por correo electrónico', kind: 'bool', span: 3 },
-                { key: 'notifyByWhatsapp', label: 'Enviar avisos por WhatsApp Business (requiere configurar la API)', kind: 'bool', span: 3 },
+                { key: 'notifyByEmail', label: 'Preparar avisos por correo electrónico', kind: 'bool', span: 3 },
+                { key: 'notifyByWhatsapp', label: 'Preparar avisos por WhatsApp', kind: 'bool', span: 3 },
               ]}
-              note="Cada cliente puede además elegir su canal preferido y desactivar los avisos desde su ficha o su portal."
+              note="Los avisos quedan en Comunicaciones, listos para enviar con un clic desde el correo o WhatsApp del servicio técnico. Cada cliente puede además elegir su canal preferido y desactivar los avisos desde su ficha o su portal."
             />
           )}
           {can('templates.manage') && <TemplatesCard />}
@@ -175,6 +175,7 @@ export function SettingsForm({ title, fields, note }: { title: string; fields: F
 
 function CompanyTab() {
   const settings = useSettings();
+  const company = useCompany();
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -201,7 +202,7 @@ function CompanyTab() {
         fields={[
           { key: 'name', label: 'Nombre comercial', kind: 'req' },
           { key: 'legalName', label: 'Razón social', kind: 'req' },
-          { key: 'taxId', label: 'NIF/CIF', kind: 'req' },
+          { key: 'taxId', label: 'NIF/CIF', kind: 'text' },
           { key: 'address', label: 'Dirección', kind: 'text', span: 2 },
           { key: 'postalCode', label: 'Código postal', kind: 'text' },
           { key: 'city', label: 'Localidad', kind: 'text' },
@@ -215,7 +216,7 @@ function CompanyTab() {
       />
       <Card title="Logotipo">
         <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50">
-          {logoId ? <img src={apiUrl(`/public/logo?v=${logoId}`)} alt="Logotipo de la empresa" className="max-h-28 max-w-full object-contain" /> : <span className="text-sm text-slate-400">Sin logotipo</span>}
+          {logoId && company.data?.logo ? <img src={company.data.logo} alt="Logotipo de la empresa" className="max-h-28 max-w-full object-contain" /> : <span className="text-sm text-slate-400">Sin logotipo</span>}
         </div>
         <input
           ref={fileRef}
@@ -533,7 +534,6 @@ interface Template {
   channel: 'EMAIL' | 'WHATSAPP';
   subject: string | null;
   body: string;
-  whatsappTemplateName: string | null;
   active: boolean;
   updatedAt: string;
 }
@@ -565,9 +565,9 @@ function TemplatesCard() {
 }
 
 function TemplateModal({ t, variables, onClose }: { t: Template; variables: string[]; onClose: () => void }) {
-  const [v, setV] = useState({ subject: t.subject ?? '', body: t.body, active: t.active, whatsappTemplateName: t.whatsappTemplateName ?? '' });
+  const [v, setV] = useState({ subject: t.subject ?? '', body: t.body, active: t.active });
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const save = useAction(() => api.patch(`/settings/templates/${t.id}`, { ...v, subject: v.subject || null, whatsappTemplateName: v.whatsappTemplateName || null }), { success: 'Plantilla guardada', invalidate: [['templates']], onSuccess: onClose });
+  const save = useAction(() => api.patch(`/settings/templates/${t.id}`, { ...v, subject: v.subject || null }), { success: 'Plantilla guardada', invalidate: [['templates']], onSuccess: onClose });
   const confirm = useConfirm();
   const reset = useAction(() => api.post<Template>(`/settings/templates/${t.id}/reset`), {
     success: 'Texto original restaurado',
@@ -597,7 +597,7 @@ function TemplateModal({ t, variables, onClose }: { t: Template; variables: stri
             className="sm:mr-auto"
             loading={reset.isPending}
             onClick={async () => {
-              const r = await confirm({ title: 'Restaurar texto original', message: 'Se sustituirán el asunto y el mensaje por los predeterminados. El nombre de plantilla de WhatsApp y el estado activo se mantienen.', confirmLabel: 'Restaurar' });
+              const r = await confirm({ title: 'Restaurar texto original', message: 'Se sustituirán el asunto y el mensaje por los predeterminados. El estado activo se mantiene.', confirmLabel: 'Restaurar' });
               if (r.confirmed) reset.mutate();
             }}
           >
@@ -614,14 +614,6 @@ function TemplateModal({ t, variables, onClose }: { t: Template; variables: stri
         <div className="grid content-start gap-3">
           {t.channel === 'EMAIL' && <Input label="Asunto" value={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} error={save.fieldErrors.subject} />}
           <Textarea ref={bodyRef} label="Mensaje" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} error={save.fieldErrors.body} />
-          {t.channel === 'WHATSAPP' && (
-            <Input
-              label="Nombre de la plantilla aprobada en WhatsApp Business"
-              value={v.whatsappTemplateName}
-              onChange={(e) => setV({ ...v, whatsappTemplateName: e.target.value })}
-              hint="Meta exige plantillas aprobadas para mensajes iniciados por la empresa. La plantilla debe tener dos parámetros: {{1}} nombre del cliente y {{2}} texto de este aviso. Sin plantilla se envía texto libre (solo válido dentro de las 24 h siguientes a un mensaje del cliente)."
-            />
-          )}
           <Checkbox label="Plantilla activa (si se desactiva, no se envía este aviso por este canal)" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />
         </div>
         <div>
@@ -646,76 +638,75 @@ function TemplateModal({ t, variables, onClose }: { t: Template; variables: stri
 // ───────────────────────── Integraciones ─────────────────────────
 
 interface Integrations {
-  email: { configured: boolean; host: string | null; from: string | null; ok: boolean; error?: string };
-  whatsapp: { configured: boolean; phoneNumberId: string | null };
-  storage: { driver: string; bucket: string | null };
-  backups: { pgDump: boolean; dir: string };
+  firebase: { projectId: string | null; authDomain: string | null; emulator: boolean; installedAt: string | null };
 }
+interface Maintenance {
+  lastRunAt: string | null;
+  result: Record<string, number | string> | null;
+}
+const JOB_LABELS: Record<string, string> = {
+  expireQuotes: 'Presupuestos caducados',
+  flagOverdueTickets: 'Avisos de reparaciones con retraso',
+  purgeAccessCodes: 'Códigos de acceso eliminados',
+  pruneSubmissions: 'Solicitudes web antiguas depuradas',
+};
 
 function IntegrationsTab() {
-  const { user } = useAuth();
   const settings = useSettings();
   const q = useQuery({ queryKey: ['integrations'], queryFn: () => api.get<Integrations>('/settings/integrations') });
-  const [to, setTo] = useState(user?.email ?? '');
-  const test = useAction(() => api.post('/settings/integrations/test-email', { to }), { success: `Correo de prueba enviado a ${to}` });
+  const m = useQuery({ queryKey: ['maintenance'], queryFn: () => api.get<Maintenance>('/maintenance') });
+  const run = useAction(() => api.post<Record<string, number | string>>('/maintenance/run'), { success: 'Tareas automáticas ejecutadas', invalidate: [['maintenance']] });
   if (q.isLoading) return <Loading />;
   if (q.isError || !q.data) return <ErrorState error={q.error} retry={q.refetch} />;
   const d = q.data;
   return (
     <>
       <Alert tone="blue" className="mb-4">
-        Las credenciales de las integraciones se configuran en el archivo de entorno del servidor (<code>apps/api/.env</code>) y nunca se guardan en la base de datos ni se muestran aquí. Consulte <code>docs/INTEGRACIONES.md</code> para cada servicio.
+        La aplicación funciona sin servidor propio: los datos están en Firebase (Firestore) y las cuentas en Firebase Authentication. Los permisos se aplican con las reglas de seguridad de Firestore (<code>firestore.rules</code>). Consulte <code>docs/DESPLIEGUE.md</code>.
       </Alert>
       <div className="grid gap-4 lg:grid-cols-2">
         <IntegrationCard
-          title="Correo electrónico (SMTP)"
-          ok={d.email.configured && d.email.ok}
-          status={!d.email.configured ? 'No configurado' : d.email.ok ? 'Conectado' : 'Error de conexión'}
+          title="Base de datos y cuentas (Firebase)"
+          ok={!d.firebase.emulator}
+          status={d.firebase.emulator ? 'Emuladores locales (pruebas)' : 'Conectado'}
           lines={[
-            ['Servidor', d.email.host ?? '—'],
-            ['Remitente', d.email.from ?? '—'],
-            ...(d.email.error && d.email.configured ? ([['Error', d.email.error]] as [string, string][]) : []),
-            ['Variables', 'SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM'],
+            ['Proyecto', d.firebase.projectId ?? '—'],
+            ['Dominio de acceso', d.firebase.authDomain ?? '—'],
+            ['Instalado', d.firebase.installedAt ? fmtDateTime(d.firebase.installedAt) : '—'],
+          ]}
+        />
+        <IntegrationCard
+          title="Correo electrónico y WhatsApp a clientes"
+          ok
+          status="Envío manual"
+          lines={[
+            ['Funcionamiento', 'Los avisos se preparan en «Comunicaciones» con el texto de la plantilla; se envían con un clic desde su correo o WhatsApp y se marcan como enviados.'],
+            ['Avisos por correo', settings.data?.notifyByEmail ? 'Activados' : 'Desactivados'],
+            ['Avisos por WhatsApp', settings.data?.notifyByWhatsapp ? 'Activados' : 'Desactivados'],
+          ]}
+        />
+        <IntegrationCard
+          title="Correos de acceso"
+          ok
+          status="Firebase Authentication"
+          lines={[
+            ['Alta y contraseñas', 'Firebase envía el enlace para elegir la contraseña (personal y clientes del portal).'],
+            ['Remitente y texto', 'Consola de Firebase → Authentication → Plantillas.'],
+          ]}
+        />
+        <IntegrationCard
+          title="Tareas automáticas"
+          ok={!!m.data?.lastRunAt}
+          status={m.data?.lastRunAt ? `Última: ${fmtDateTime(m.data.lastRunAt)}` : 'Aún no se han ejecutado'}
+          lines={[
+            ['Cuándo', 'Cada 3 horas como máximo, mientras alguien de recepción, responsables o administración tiene la aplicación abierta.'],
+            ...Object.entries(m.data?.result ?? {}).map(([k, val]) => [JOB_LABELS[k] ?? k, String(val)] as [string, string]),
           ]}
         >
-          {d.email.configured && (
-            <div className="mt-3 flex gap-2">
-              <Input className="flex-1" type="email" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Destinatario de prueba" />
-              <Button icon={<Send className="size-4" />} loading={test.isPending} onClick={() => test.mutate()}>
-                Enviar prueba
-              </Button>
-            </div>
-          )}
+          <Button className="mt-3" icon={<Play className="size-4" />} loading={run.isPending} onClick={() => run.mutate()}>
+            Ejecutar ahora
+          </Button>
         </IntegrationCard>
-        <IntegrationCard
-          title="WhatsApp Business (Cloud API)"
-          ok={d.whatsapp.configured}
-          status={d.whatsapp.configured ? 'Configurado' : 'No configurado (opcional)'}
-          lines={[
-            ['Phone number ID', d.whatsapp.phoneNumberId ?? '—'],
-            ['Avisos por WhatsApp', settings.data?.notifyByWhatsapp ? 'Activados' : 'Desactivados'],
-            ['Variables', 'WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID'],
-          ]}
-        />
-        <IntegrationCard
-          title="Almacenamiento de archivos"
-          ok
-          status={d.storage.driver === 's3' ? 'S3 compatible' : 'Disco local privado'}
-          lines={[
-            ['Controlador', d.storage.driver],
-            ...(d.storage.bucket ? ([['Bucket', d.storage.bucket]] as [string, string][]) : []),
-            ['Acceso', 'Solo a través de la API con sesión y permisos'],
-          ]}
-        />
-        <IntegrationCard
-          title="Copias de seguridad"
-          ok={d.backups.pgDump}
-          status={d.backups.pgDump ? 'pg_dump disponible' : 'pg_dump no encontrado: instale el cliente de PostgreSQL'}
-          lines={[
-            ['Carpeta', d.backups.dir],
-            ['Variables', 'BACKUP_DIR, PG_DUMP_PATH'],
-          ]}
-        />
       </div>
     </>
   );

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ClientFormModal, DeviceFormModal, type Client } from '@/components/forms';
 import { useConfirm, useToast } from '@/components/feedback';
-import { Alert, Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, StatCard, Tabs } from '@/components/ui';
+import { Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, StatCard, Tabs } from '@/components/ui';
 import { TicketsTable, type TicketRow } from '@/pages/tickets/TicketsTable';
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -296,19 +296,14 @@ function PortalAccess({ client: c }: { client: ClientDetail }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState(c.email ?? '');
   const [name, setName] = useState(c.contactPerson ?? c.name);
-  const [link, setLink] = useState<string | null>(null);
   const confirm = useConfirm();
-  const create = useAction(() => api.post<{ activationLink: string }>(`/clients/${c.id}/portal-users`, { email, name }), {
-    success: 'Acceso creado. Se ha enviado la invitación por correo.',
+  const create = useAction(() => api.post(`/clients/${c.id}/portal-users`, { email, name }), {
+    success: `Acceso creado. Se ha enviado a ${email} el correo para elegir la contraseña.`,
     invalidate: [['client', c.id]],
-    onSuccess: (r) => {
-      setOpen(false);
-      setLink(r.activationLink);
-    },
+    onSuccess: () => setOpen(false),
   });
-  const resend = useAction((userId: string) => api.post<{ activationLink: string }>(`/clients/${c.id}/portal-users/${userId}/resend`), {
-    success: 'Enlace generado y enviado por correo',
-    onSuccess: (r) => setLink(r.activationLink),
+  const resend = useAction((userId: string) => api.post(`/clients/${c.id}/portal-users/${userId}/resend`), {
+    success: 'Correo enviado con el enlace para elegir la contraseña',
   });
   const toggle = useAction(({ userId, active }: { userId: string; active: boolean }) => api.patch(`/clients/${c.id}/portal-users/${userId}`, { active }), {
     success: 'Acceso actualizado',
@@ -327,14 +322,8 @@ function PortalAccess({ client: c }: { client: ClientDetail }) {
       }
     >
       <p className="mb-3 text-sm text-slate-600">
-        Con acceso al portal, el cliente puede consultar sus reparaciones, aprobar presupuestos y enviar mensajes. Recibirá un correo para crear su contraseña (enlace válido 7 días).
+        Con acceso al portal, el cliente puede consultar sus reparaciones, aprobar presupuestos y enviar mensajes. Recibirá un correo con un enlace para elegir su contraseña; si caduca, use «Reenviar invitación». En su primer acceso se le pedirá aceptar la información de privacidad.
       </p>
-      {link && (
-        <Alert tone="blue" className="mb-3" title="Enlace de activación / restablecimiento">
-          <p className="text-xs">Si el correo no está configurado, puede facilitar este enlace al cliente por otra vía segura:</p>
-          <code className="mt-1 block rounded bg-white px-2 py-1 text-xs break-all">{link}</code>
-        </Alert>
-      )}
       <DataTable
         rows={c.users}
         rowKey={(r) => r.id}

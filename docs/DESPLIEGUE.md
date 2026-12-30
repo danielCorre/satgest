@@ -1,146 +1,103 @@
-# Despliegue: web en GitHub Pages y API en un servidor
+# Despliegue: GitHub Pages + Firebase
 
-GitHub Pages solo publica archivos estáticos: no ejecuta código de servidor ni guarda datos. Por eso SATGest se publica en dos partes:
+SATGest no necesita servidor propio:
 
 ```
-Navegador ──► GitHub Pages            https://<usuario>.github.io/satgest/
+Navegador ──► GitHub Pages              https://<usuario>.github.io/satgest/
    │          (apps/web compilada: interfaz del personal, portal, seguimiento,
-   │           formulario de entrada de tickets)
+   │           formulario de entrada, PDF, copias de seguridad)
    │
-   └────────► API en un servidor      https://satgest-api.onrender.com/api
-              (apps/api: datos, permisos, PDF, correos, tareas programadas)
-                 ├── PostgreSQL 16
-                 └── Almacenamiento S3 (fotos, firmas, adjuntos)
+   └────────► Firebase (plan Spark, gratuito)
+                ├── Authentication   cuentas del personal y de los clientes del portal
+                └── Cloud Firestore  datos, protegidos por las reglas de firestore.rules
 ```
 
-El código de la web es público en GitHub Pages, pero no contiene datos ni credenciales: solo la dirección de la API. Todo lo demás está en el servidor, protegido por usuario y contraseña.
+La configuración web de Firebase (`apps/web/src/firebase-config.ts`) es pública por diseño: identifica el proyecto, pero no da acceso a nada. La protección la dan el inicio de sesión y las **reglas de seguridad de Firestore**, que se comprueban en los servidores de Google en cada lectura y escritura.
 
-## Qué necesita
+## 1. Crear el proyecto de Firebase
 
-| Servicio | Para qué | Notas |
-|---|---|---|
-| Repositorio de GitHub | Código y GitHub Pages | Con un repositorio privado, GitHub Pages requiere un plan de pago de GitHub |
-| Servidor para la API | Render (blueprint incluido), Railway o un VPS con Docker | El plan gratuito de Render se detiene tras 15 minutos sin uso |
-| PostgreSQL 14 o superior | Base de datos | Render la crea con el blueprint; también sirve Neon, Supabase o una propia |
-| Almacenamiento compatible con S3 | Fotos, firmas y documentos | Cloudflare R2, AWS S3, Wasabi… Imprescindible si el disco del servidor no es persistente (Render) |
-| Servidor de correo SMTP | Avisos a clientes y contraseñas | Opcional; sin él los envíos quedan como «No configurado» |
+1. Entre en la [consola de Firebase](https://console.firebase.google.com/) con una cuenta de Google de la entidad y pulse **Crear un proyecto**. Puede desactivar Google Analytics.
+2. El proyecto se crea en el plan **Spark** (gratuito, sin tarjeta). No hace falta cambiarlo.
 
-## 1. Publicar la API en Render
+## 2. Activar el inicio de sesión
 
-1. Cree el almacenamiento de archivos. Con Cloudflare R2, por ejemplo:
-   1. Cree un bucket privado (por ejemplo `satgest-archivos`).
-   2. Cree un token de API con permiso de lectura y escritura sobre ese bucket.
-   3. Anote el identificador de clave, la clave secreta y el punto de acceso, del tipo `https://<cuenta>.r2.cloudflarestorage.com`.
-2. En Render, **New → Blueprint** y seleccione este repositorio. Render lee `render.yaml` y crea:
-   - el servicio `satgest-api`, con el `Dockerfile` del repositorio;
-   - la base de datos `satgest-db` (PostgreSQL 16).
-3. Render pide los valores marcados como `sync: false`:
+1. **Compilación → Authentication → Comenzar**.
+2. En **Método de acceso**, active **Correo electrónico/contraseña** (sin «vínculo de correo electrónico»).
+3. En **Configuración → Dominios autorizados**, pulse **Añadir dominio** y escriba el dominio de GitHub Pages, por ejemplo `danielcorre.github.io` (sin `https://` ni ruta).
+4. Opcional, recomendado: en **Plantillas**, revise el correo de **Restablecimiento de contraseña** (se usa también para la invitación inicial):
+   - idioma de la plantilla: español;
+   - nombre del remitente: el de la entidad;
+   - **Personalizar URL de acción**: `https://<usuario>.github.io/satgest/accion`. Así el enlace del correo abre la página de la aplicación para elegir la contraseña (con la misma política: 10 caracteres, letras y números). Si no lo personaliza, Firebase muestra su propia página.
 
-   | Variable | Valor |
-   |---|---|
-   | `APP_URL` | Dirección de la web en GitHub Pages, **con** la ruta del repositorio y sin barra final: `https://<usuario>.github.io/satgest` |
-   | `SEED_ADMIN_EMAIL` | Correo del primer administrador |
-   | `SEED_ADMIN_PASSWORD` | Contraseña inicial (10 caracteres o más, con letras y números). Vacía: se genera una y aparece en el registro |
-   | `SEED_COMPANY_TAX_ID` | CIF de la fundación |
-   | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Datos del bucket |
-   | `S3_ENDPOINT` | Punto de acceso de R2, Wasabi o MinIO. Vacío con AWS S3 |
-   | `S3_REGION` | `auto` en R2; la región del bucket en AWS (`eu-west-1`…) |
-   | `SMTP_*` | Opcional, ver [INTEGRACIONES.md](INTEGRACIONES.md) |
+## 3. Crear la base de datos
 
-4. Al terminar el despliegue, compruebe que la API responde:
+1. **Compilación → Firestore Database → Crear base de datos**.
+2. Ubicación: una de Europa (por ejemplo `eur3 (europe-west)` o `europe-southwest1` Madrid). No se puede cambiar después.
+3. Empiece en **modo de producción** (todo cerrado).
+4. Abra la pestaña **Reglas**, sustituya el contenido por el del archivo [`firestore.rules`](../firestore.rules) del repositorio y pulse **Publicar**.
+
+   Alternativa con la línea de comandos (desde la carpeta del repositorio):
 
    ```bash
-   curl https://satgest-api.onrender.com/api/health
+   npx firebase login
    ```
 
-5. **Guarde una copia de `DATA_ENCRYPTION_KEY`**: Render la genera al crear el servicio y está en **Environment**. Sin ella no se pueden descifrar los códigos de acceso a los equipos si hubiera que restaurar la base de datos en otro sitio.
+   ```bash
+   npx firebase deploy --only firestore --project ID-DE-SU-PROYECTO
+   ```
 
-En cada arranque, el contenedor aplica las migraciones pendientes y carga los datos iniciales que falten. Esa carga no modifica datos existentes, así que repetirla en cada despliegue no tiene efecto.
+   Repita este paso cada vez que cambie `firestore.rules`.
 
-## 2. Publicar la web en GitHub Pages
+## 4. Conectar la web con el proyecto
 
-1. En GitHub, abra el repositorio y vaya a **Settings → Pages**. En **Build and deployment → Source**, elija **GitHub Actions**.
-2. En **Settings → Secrets and variables → Actions → Variables**, cree la variable de repositorio:
+1. En **Configuración del proyecto (rueda dentada) → General → Tus apps**, pulse el icono **</>** (web), ponga un nombre (por ejemplo `satgest-web`) y **no** active Firebase Hosting.
+2. Copie los valores de `firebaseConfig` en [`apps/web/src/firebase-config.ts`](../apps/web/src/firebase-config.ts):
 
-   | Variable | Valor |
-   |---|---|
-   | `SATGEST_API_URL` | Dirección de la API **sin** `/api`, por ejemplo `https://satgest-api.onrender.com` |
-   | `SATGEST_BASE_PATH` | Opcional. Por defecto `/<nombre-del-repositorio>/`. Ponga `/` si usa un dominio propio para Pages |
+   ```ts
+   export const FIREBASE_CONFIG: FirebaseOptions = {
+     apiKey: 'AIza…',
+     authDomain: 'su-proyecto.firebaseapp.com',
+     projectId: 'su-proyecto',
+     storageBucket: 'su-proyecto.firebasestorage.app',
+     messagingSenderId: '1234567890',
+     appId: '1:1234567890:web:abcdef',
+   };
+   ```
 
-3. En la pestaña **Actions**, abra **Publicar la web en GitHub Pages** y pulse **Run workflow**. A partir de ahí la web se vuelve a publicar sola con cada cambio en `apps/web` de la rama `main`.
-4. Abra `https://<usuario>.github.io/satgest/` e inicie sesión con el administrador del paso anterior.
+3. Guarde el cambio en la rama `main` del repositorio.
 
-Mientras `SATGEST_API_URL` no exista, el flujo se omite en lugar de publicar una web sin API.
+Mientras el archivo esté vacío, la web muestra «Falta conectar la base de datos».
 
-## 3. Comprobación final
+## 5. Publicar en GitHub Pages
 
-- Inicie sesión y abra una reparación: deben verse las fotos y abrirse los PDF.
-- En **Entrada web**, cree un enlace y ábralo en una ventana privada: el formulario debe cargar y, al enviarlo, la solicitud aparece en **Reparaciones** con el distintivo «Web».
-- En **Administración → Configuración → Integraciones**, revise el estado del correo y del almacenamiento.
-- Envíe un correo de prueba: los enlaces deben apuntar a `https://<usuario>.github.io/satgest/…`.
+1. En GitHub, **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. El flujo **Publicar la web en GitHub Pages** (`.github/workflows/pages.yml`) se ejecuta en cada cambio de `main` que afecte a `apps/web`. También puede lanzarlo a mano desde la pestaña **Actions**.
+3. La web queda en `https://<usuario>.github.io/<repositorio>/`. Con dominio propio, cree la variable de Actions `SATGEST_BASE_PATH` con el valor `/`.
 
-## Cómo funciona la sesión con la web en otro dominio
+Si el repositorio es privado, GitHub Pages requiere un plan de pago de GitHub.
 
-La web (`github.io`) y la API (`onrender.com`) están en dominios distintos, y los navegadores bloquean las cookies de terceros (Safari siempre). Por eso, cuando la web se compila con `VITE_API_URL`:
+## 6. Instalación inicial
 
-- al iniciar sesión, la API entrega un token de sesión que la web guarda en ese navegador y envía en la cabecera `Authorization: Bearer`;
-- la sesión sigue registrada en la base de datos: caduca por inactividad (`SESSION_IDLE_MINUTES`) y por duración máxima (`SESSION_ABSOLUTE_HOURS`), y **Cerrar sesión** la invalida en el servidor;
-- la API solo acepta peticiones del navegador desde el origen de `APP_URL` (CORS) y de los indicados en `CORS_ORIGINS`;
-- la web incluye una política de seguridad de contenidos que solo permite ejecutar sus propios scripts y conectar con la API;
-- los PDF y las fotos se descargan con la sesión y se muestran en la propia web.
+1. Abra la web. Con la base de datos vacía aparece **Instalación inicial**.
+2. Indique el nombre de la entidad, su nombre, correo y contraseña. Se crean la cuenta de administración y la configuración por defecto (sede central, departamentos, tipos de IVA, tipos de equipo y plantillas de mensajes). Las reglas impiden repetir la instalación.
+3. Hágalo justo después de publicar: hasta entonces, la primera persona que abra la web podría instalarla.
+4. En **Administración → Configuración**:
+   - complete los datos de la entidad (CIF, dirección, teléfono, correo, web) y el logotipo; aparecen en la aplicación, los PDF y los mensajes;
+   - revise las condiciones de los presupuestos y el texto de protección de datos.
+5. En **Administración → Usuarios**, dé de alta al personal con una contraseña inicial; se les pedirá cambiarla en su primer acceso.
 
-En ordenadores compartidos, cierre siempre la sesión al terminar.
+## Desarrollo y pruebas sin tocar el proyecto real
 
-## Dominio propio (opcional)
-
-Con un dominio de la fundación, por ejemplo `sat.fundacionjuan23.org` para la web y `api.sat.fundacionjuan23.org` para la API:
-
-1. En **Settings → Pages → Custom domain** indique `sat.fundacionjuan23.org` y cree en su DNS el registro `CNAME` que indica GitHub. Active **Enforce HTTPS**.
-2. Cambie la variable `SATGEST_BASE_PATH` a `/` y `SATGEST_API_URL` a `https://api.sat.fundacionjuan23.org`.
-3. En Render, añada el dominio de la API en **Settings → Custom Domains** y cambie `APP_URL` a `https://sat.fundacionjuan23.org`.
-4. Vuelva a ejecutar el flujo de GitHub Pages.
-
-## Otras opciones de servidor para la API
-
-### Railway
-
-1. **New Project → Deploy from GitHub repo**: Railway detecta el `Dockerfile`.
-2. Añada una base de datos **PostgreSQL** al proyecto y enlace su `DATABASE_URL` al servicio.
-3. Defina las variables:
-   - `APP_URL`, `SERVE_WEB=false` y `TRUST_PROXY=1`;
-   - `DATA_ENCRYPTION_KEY`, que se genera con `openssl rand -base64 32`;
-   - `SEED_*`, `S3_*` y `SMTP_*`.
-
-   Railway permite un volumen persistente en `/data`; con él puede usar `STORAGE_DRIVER=local`.
-4. En **Settings → Networking**, genere un dominio público y úselo como `SATGEST_API_URL`.
-
-### Servidor propio (VPS) con Docker
-
-Siga [OPERACION.md](OPERACION.md) con estos cambios en `.env`:
+Los emuladores de Firebase reproducen Authentication y Firestore en local con las mismas reglas. Requieren Java 25 o superior.
 
 ```bash
-APP_URL=https://<usuario>.github.io/satgest
-SERVE_WEB=false
-TRUST_PROXY=1
+npm run dev:local
 ```
 
-Publique la API tras un proxy con HTTPS: GitHub Pages usa HTTPS y el navegador bloquea las llamadas a una API sin cifrar.
+```bash
+npm test
+```
 
-También puede prescindir de GitHub Pages y servir la web desde el mismo contenedor (`SERVE_WEB=true`). En ese modo la sesión usa cookie `httpOnly` y protección CSRF.
+## Retirar la versión con servidor
 
-## Actualizaciones
-
-- **Web:** cada cambio en `main` que toque `apps/web` se publica automáticamente en GitHub Pages.
-- **API:** Render vuelve a desplegar con cada cambio en `main` (salvo que desactive **Auto-Deploy**). El contenedor aplica las migraciones al arrancar.
-- Si un cambio afecta a la web y a la API, despliegue antes la API.
-
-## Solución de problemas
-
-| Síntoma | Causa probable |
-|---|---|
-| La web carga pero el acceso indica un error de conexión | `SATGEST_API_URL` mal escrita, o la API de Render detenida por inactividad: espere un minuto y reintente |
-| La consola del navegador muestra un error de CORS | `APP_URL` de la API no coincide con el origen de la web (`https://<usuario>.github.io`); revise mayúsculas y el protocolo |
-| Página en blanco y errores 404 de archivos `.js` | `SATGEST_BASE_PATH` no corresponde a la ruta real de la web |
-| Los enlaces de los correos o los QR llevan a otra dirección | `APP_URL` de la API |
-| Las fotos dejan de verse tras un despliegue en Render | `STORAGE_DRIVER=local` en un disco no persistente: configure S3 |
-| Las rutas profundas (por ejemplo `/satgest/tickets/…`) responden con estado 404 | Es lo esperado: GitHub Pages sirve `404.html`, que es la propia aplicación, y la página funciona con normalidad |
+La versión anterior (API Node.js + PostgreSQL) se conserva en la rama `version-servidor`. Si la tenía publicada en Render u otro servicio, puede eliminar el servicio web y la base de datos una vez que la versión de Firebase esté en marcha y haya recuperado los datos que necesite.

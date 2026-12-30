@@ -11,7 +11,8 @@ import { IntakePage } from '@/pages/public/Intake';
 import { SettingsPage } from '@/pages/admin/Settings';
 import { UsersPage } from '@/pages/admin/Users';
 import { ForgotPasswordPage, LoginPage } from '@/pages/auth/Login';
-import { TokenPage } from '@/pages/auth/TokenPage';
+import { ActionPage } from '@/pages/auth/ActionPage';
+import { SetupPage } from '@/pages/auth/Setup';
 import { ClientDetailPage, ClientsPage } from '@/pages/clients/Clients';
 import { DeviceDetailPage, DevicesPage } from '@/pages/devices/Devices';
 import { CommunicationsPage } from '@/pages/misc/Communications';
@@ -67,7 +68,7 @@ function ClientGuard() {
   return <PortalLayout />;
 }
 
-/** Comprueba permisos en la interfaz (la API vuelve a validarlos en cada petición). */
+/** Comprueba permisos en la interfaz (las reglas de Firestore vuelven a validarlos en cada lectura y escritura). */
 function Perm({ any, children }: { any: string[]; children: ReactNode }) {
   const { can } = useAuth();
   if (!can(...any)) return <Forbidden />;
@@ -132,8 +133,8 @@ const router = createBrowserRouter([
       // ── Público ──
       { path: '/login', element: <LoginPage /> },
       { path: '/recuperar', element: <ForgotPasswordPage /> },
-      { path: '/activar/:token', element: <TokenPage mode="activar" /> },
-      { path: '/restablecer/:token', element: <TokenPage mode="restablecer" /> },
+      { path: '/accion', element: <ActionPage /> },
+      { path: '/instalacion', element: <SetupPage /> },
       { path: '/seguimiento', element: <TrackingPage /> },
       { path: '/entrada/:token', element: <IntakePage /> },
       { path: '/t/:number', element: <QrTicketRedirect /> },

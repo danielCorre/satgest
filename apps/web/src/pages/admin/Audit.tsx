@@ -1,15 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DatabaseBackup, Download, FileSpreadsheet, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useConfirm, useToast } from '@/components/feedback';
-import { Alert, Badge, Button, DataTable, EmptyState, ErrorState, Modal, PageHeader, Pagination, SearchInput, Select, Tabs } from '@/components/ui';
+import { Alert, Badge, Button, Checkbox, DataTable, EmptyState, ErrorState, Modal, PageHeader, Pagination, SearchInput, Select, Tabs } from '@/components/ui';
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtBytes, fmtDateTime } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
-import { BACKUP_STATUS } from '@/lib/labels';
 import { toOptions, useStaff } from '@/lib/queries';
-import { SettingsForm } from './Settings';
 
 interface AuditRow {
   id: string;
@@ -27,11 +25,9 @@ interface AuditRow {
 interface Backup {
   id: string;
   filename: string;
-  size: number;
-  status: 'EN_CURSO' | 'COMPLETADA' | 'ERROR';
-  method: string;
-  error: string | null;
-  automatic: boolean;
+  sizeBytes: number;
+  documents: number | null;
+  includeFiles: boolean;
   createdAt: string;
   createdBy: { name: string } | null;
 }
@@ -147,39 +143,41 @@ function AuditLog() {
 const fmtVal = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 function Backups() {
-  const { can } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
+  const qc = useQueryClient();
+  const [includeFiles, setIncludeFiles] = useState(true);
+  const [busy, setBusy] = useState(false);
   const list = useQuery({ queryKey: ['backups'], queryFn: () => api.get<Backup[]>('/backups') });
-  const create = useAction(() => api.post<Backup>('/backups'), {
-    success: (b) => `Copia creada: ${b.filename}`,
-    invalidate: [['backups']],
-    onError: () => void list.refetch(),
-  });
-  const remove = useAction((id: string) => api.del(`/backups/${id}`), { success: 'Copia eliminada', invalidate: [['backups']] });
+  const remove = useAction((id: string) => api.del(`/backups/${id}`), { success: 'Registro eliminado', invalidate: [['backups']] });
+  const create = async () => {
+    setBusy(true);
+    try {
+      await download('/backups', undefined, false, 'POST', { includeFiles });
+      toast.success('Copia descargada en su equipo');
+      await qc.invalidateQueries({ queryKey: ['backups'] });
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
-      {can('settings.manage') && (
-        <SettingsForm
-          title="Copias automáticas"
-          fields={[
-            { key: 'backupAutoEnabled', label: 'Realizar una copia automática cada día', kind: 'bool', span: 3 },
-            { key: 'backupHour', label: 'Hora de la copia (0-23)', kind: 'num' },
-            { key: 'backupRetention', label: 'Copias automáticas a conservar', kind: 'num' },
-          ]}
-          note="Guarde periódicamente una copia fuera del servidor (otro disco, nube cifrada). Ver docs/OPERACION.md para restaurar."
-        />
-      )}
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">Cada copia incluye la base de datos completa{' '}y, con almacenamiento local, los archivos adjuntos (fotos, firmas, documentos).</p>
-        <Button
-          variant="primary"
-          icon={<DatabaseBackup className="size-4" />}
-          loading={create.isPending}
-          onClick={() => create.mutate()}
-        >
-          Crear copia ahora
-        </Button>
+      <div className="card mb-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-2xl text-sm text-slate-600">
+            <p>
+              La copia exporta todos los datos (clientes, equipos, reparaciones, presupuestos, mensajes, configuración y auditoría) a un archivo JSON que se descarga en este equipo. Los códigos de acceso a dispositivos no se incluyen.
+            </p>
+            <div className="mt-2">
+              <Checkbox label="Incluir los archivos adjuntos (fotos, firmas y documentos)" checked={includeFiles} onChange={(e) => setIncludeFiles(e.target.checked)} />
+            </div>
+          </div>
+          <Button variant="primary" icon={<DatabaseBackup className="size-4" />} loading={busy} onClick={() => void create()}>
+            Descargar copia ahora
+          </Button>
+        </div>
       </div>
       <div className="card">
         {list.isError ? (
@@ -189,35 +187,28 @@ function Backups() {
             rows={list.data}
             loading={list.isLoading}
             rowKey={(b) => b.id}
-            empty={<EmptyState icon={<DatabaseBackup className="size-6" />} title="No hay copias de seguridad" description="Cree la primera copia o active las copias automáticas." />}
+            empty={<EmptyState icon={<DatabaseBackup className="size-6" />} title="Aún no se ha hecho ninguna copia" description="Haga una copia periódicamente (por ejemplo, cada semana) y guárdela cifrada fuera de este equipo." />}
             columns={[
               { header: 'Fecha', cell: (b) => fmtDateTime(b.createdAt) },
-              { header: 'Archivo', cell: (b) => <><span className="font-mono text-xs">{b.filename}</span>{b.error && <span className="block text-xs text-red-600">{b.error}</span>}</> },
-              { header: 'Tipo', cell: (b) => (b.automatic ? 'Automática' : `Manual · ${b.createdBy?.name ?? ''}`) },
-              { header: 'Tamaño', align: 'right', cell: (b) => (b.size ? fmtBytes(b.size) : '—') },
-              { header: 'Estado', cell: (b) => <Badge tone={b.status === 'COMPLETADA' ? 'green' : b.status === 'ERROR' ? 'red' : 'blue'}>{BACKUP_STATUS[b.status]}</Badge> },
+              { header: 'Archivo', cell: (b) => <span className="font-mono text-xs">{b.filename}</span> },
+              { header: 'Realizada por', cell: (b) => b.createdBy?.name ?? '—' },
+              { header: 'Contenido', cell: (b) => <span className="text-xs">{b.documents ?? '—'} documentos{b.includeFiles ? ' · con adjuntos' : ' · sin adjuntos'}</span> },
+              { header: 'Tamaño', align: 'right', cell: (b) => (b.sizeBytes ? fmtBytes(b.sizeBytes) : '—') },
               {
                 header: '',
                 align: 'right',
                 cell: (b) => (
-                  <span className="flex justify-end gap-1">
-                    {b.status === 'COMPLETADA' && (
-                      <Button size="sm" variant="ghost" icon={<Download className="size-3.5" />} onClick={() => download(`/backups/${b.id}/download`).catch(toast.error)}>
-                        Descargar
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={<Trash className="size-3.5" />}
-                      onClick={async () => {
-                        const r = await confirm({ title: 'Eliminar copia', message: `Se borrará el archivo ${b.filename}.`, confirmLabel: 'Eliminar', danger: true });
-                        if (r.confirmed) remove.mutate(b.id);
-                      }}
-                    >
-                      Eliminar
-                    </Button>
-                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<Trash className="size-3.5" />}
+                    onClick={async () => {
+                      const r = await confirm({ title: 'Eliminar registro', message: `Se borrará el registro de ${b.filename}. El archivo descargado no se ve afectado.`, confirmLabel: 'Eliminar', danger: true });
+                      if (r.confirmed) remove.mutate(b.id);
+                    }}
+                  >
+                    Eliminar
+                  </Button>
                 ),
               },
             ]}
@@ -225,9 +216,8 @@ function Backups() {
         )}
       </div>
       <Alert tone="orange" className="mt-4">
-        Las copias contienen datos personales de clientes y deben custodiarse cifradas y con acceso restringido (RGPD). Los códigos de acceso a dispositivos se guardan cifrados y no pueden leerse sin la clave del servidor.
+        Las copias contienen datos personales de clientes: guárdelas cifradas y con acceso restringido (RGPD). Firebase además conserva los datos con redundancia en sus servidores.
       </Alert>
     </>
   );
 }
-

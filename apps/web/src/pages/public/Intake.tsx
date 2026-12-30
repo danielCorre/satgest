@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
-import { CheckCircle2, ClipboardCheck } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { CheckCircle2, ClipboardCheck, Clock } from 'lucide-react';
 import { Alert, Button, Checkbox, Input, Loading, Select, Textarea } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { useAction, useForm } from '@/lib/hooks';
@@ -15,6 +15,13 @@ interface IntakeForm {
   categories: { id: string; name: string }[];
 }
 
+interface Submission {
+  code: string;
+  status: 'PENDIENTE' | 'PROCESADA';
+  number: string | null;
+  trackingCode: string | null;
+}
+
 const EMPTY = { name: '', phone: '', email: '', categoryId: '', brand: '', model: '', serialNumber: '', problemDescription: '', accessories: '', website: '' };
 
 /** Formulario público de entrada de tickets, accesible con el enlace que genera el personal. */
@@ -25,14 +32,25 @@ export function IntakePage() {
   const f = useForm(EMPTY);
   const [accept, setAccept] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
-  const [sent, setSent] = useState<{ number: string; trackingCode: string } | null>(null);
-  const submit = useAction(() => api.post<{ number: string; trackingCode: string }>(`/public/intake/${token}`, { ...f.values, acceptPrivacy: accept }), {
+  // El código de la solicitud queda en la dirección: la página se puede recargar o guardar.
+  const [search, setSearch] = useSearchParams();
+  const code = search.get('solicitud');
+  const submit = useAction(() => api.post<Submission>(`/public/intake/${token}`, { ...f.values, acceptPrivacy: accept }), {
     onSuccess: (r) => {
-      setSent(r);
+      setSearch({ solicitud: r.code }, { replace: true });
       window.scrollTo({ top: 0 });
     },
     errorToast: false,
   });
+  // El servicio técnico registra la solicitud en cuanto alguien del personal tiene la aplicación abierta.
+  const status = useQuery({
+    queryKey: ['intake-submission', code],
+    queryFn: () => api.get<Submission>(`/public/intake/submission/${code}`),
+    enabled: !!code,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.status === 'PROCESADA' ? false : 5000),
+  });
+  const sent = status.data;
   const err = submit.fieldErrors;
 
   if (info.isLoading) {
@@ -57,7 +75,34 @@ export function IntakePage() {
   }
   const d = info.data;
 
-  if (sent) {
+  if (code && !sent) {
+    return (
+      <PublicShell>
+        <div className="card p-6">{status.isError ? <Alert tone="red">{(status.error as Error).message}</Alert> : <Loading />}</div>
+      </PublicShell>
+    );
+  }
+
+  if (sent && sent.status !== 'PROCESADA') {
+    return (
+      <PublicShell>
+        <div className="card p-6 text-center">
+          <Clock className="mx-auto size-12 text-action-600" />
+          <h1 className="mt-3 text-lg font-semibold">Solicitud recibida</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {d.companyName} la registrará en breve. En cuanto lo haga aparecerán aquí su número de reparación y el código para consultar el estado.
+          </p>
+          <div className="mt-5 rounded-lg bg-slate-50 p-4">
+            <p className="text-xs text-slate-500">Referencia de la solicitud</p>
+            <p className="font-mono text-sm font-semibold break-all">{sent.code}</p>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Puede cerrar esta página: guarde su dirección (marcador o enlace) para volver a consultarla.</p>
+        </div>
+      </PublicShell>
+    );
+  }
+
+  if (sent && sent.number && sent.trackingCode) {
     const trackHref = `/seguimiento?numero=${encodeURIComponent(sent.number)}&codigo=${encodeURIComponent(sent.trackingCode)}`;
     return (
       <PublicShell>
@@ -76,7 +121,7 @@ export function IntakePage() {
             </div>
           </dl>
           <p className="mt-3 text-xs text-slate-500">
-            Guarde estos datos: con ellos puede consultar el estado en cualquier momento.{f.values.email && ' También se los hemos enviado por correo electrónico.'}
+            Guarde estos datos: con ellos puede consultar el estado en cualquier momento.
           </p>
           <div className="mt-5 flex flex-col gap-2">
             <Button variant="primary" className="w-full" icon={<ClipboardCheck className="size-4" />} onClick={() => navigate(trackHref)}>
@@ -87,7 +132,7 @@ export function IntakePage() {
               onClick={() => {
                 f.reset();
                 setAccept(false);
-                setSent(null);
+                setSearch({}, { replace: true });
               }}
             >
               Enviar otra solicitud

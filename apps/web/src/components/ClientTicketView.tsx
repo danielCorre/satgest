@@ -37,6 +37,8 @@ export interface PublicTicket {
     notes: string | null;
     decidedAt: string | null;
     decisionName: string | null;
+    /** Respuesta ya enviada por el cliente que el servicio técnico aún no ha registrado. */
+    pendingDecision?: { decision: string; name: string; at: string } | null;
     lines: { description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number; lineBase: number }[];
   }[];
   messages: { id: string; fromClient: boolean; body: string; at: string; author: string | null }[];
@@ -64,7 +66,7 @@ export interface ClientActions {
 export function ClientTicketView({ ticket: t, actions }: { ticket: PublicTicket; actions: ClientActions }) {
   const stageIdx = STAGES.findIndex((s) => s.statuses.includes(t.status));
   const cancelled = t.status === 'CANCELADO';
-  const pendingQuotes = t.quotes.filter((q) => q.status === 'ENVIADO' || q.status === 'PENDIENTE_APROBACION');
+  const pendingQuotes = t.quotes.filter((q) => (q.status === 'ENVIADO' || q.status === 'PENDIENTE_APROBACION') && !q.pendingDecision);
   // Estados y actividad pública en una sola línea de tiempo (los cambios de estado ya figuran en el historial).
   const timeline = [
     ...t.history.map((h, i) => ({ key: `h${i}`, at: h.at, text: h.label, isStatus: true })),
@@ -227,7 +229,7 @@ function QuoteBlock({ quote: q, actions }: { quote: PublicTicket['quotes'][numbe
   const [accept, setAccept] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pending = q.status === 'ENVIADO' || q.status === 'PENDIENTE_APROBACION';
+  const pending = (q.status === 'ENVIADO' || q.status === 'PENDIENTE_APROBACION') && !q.pendingDecision;
 
   const submit = async () => {
     if (!mode) return;
@@ -292,6 +294,11 @@ function QuoteBlock({ quote: q, actions }: { quote: PublicTicket['quotes'][numbe
         </div>
         <p className="text-lg font-semibold">Total {fmtMoney(q.total)}</p>
       </div>
+      {q.pendingDecision && (
+        <Alert tone="blue" className="mx-3 my-2">
+          Respuesta enviada el {fmtDateTime(q.pendingDecision.at)}: <b>{q.pendingDecision.decision === 'APROBADO' ? 'aprobado' : 'rechazado'}</b> por {q.pendingDecision.name}. El servicio técnico la registrará en breve.
+        </Alert>
+      )}
       {q.notes && <p className="border-t border-slate-100 px-3 py-2 text-sm whitespace-pre-line text-slate-600">{q.notes}</p>}
       <div className="flex flex-wrap gap-2 border-t border-slate-100 px-3 py-2">
         <Button size="sm" icon={<Download className="size-4" />} onClick={() => actions.openQuotePdf(q.id)}>
@@ -325,7 +332,7 @@ function QuoteBlock({ quote: q, actions }: { quote: PublicTicket['quotes'][numbe
         <div className="space-y-3">
           {error && <Alert tone="red">{error}</Alert>}
           <p className="text-sm text-slate-600">
-            Importe total: <b>{fmtMoney(q.total)}</b> (IVA incluido). Su decisión quedará registrada con fecha, hora y dirección IP.
+            Importe total: <b>{fmtMoney(q.total)}</b> (IVA incluido). Su decisión quedará registrada con su nombre, la fecha, la hora y el navegador utilizado.
           </p>
           <Input label="Nombre y apellidos de quien decide" required value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           <Textarea label={mode === 'RECHAZADO' ? 'Motivo (opcional)' : 'Comentario (opcional)'} value={comment} onChange={(e) => setComment(e.target.value)} />

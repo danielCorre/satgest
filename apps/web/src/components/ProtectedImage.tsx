@@ -1,19 +1,12 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { ImageOff } from 'lucide-react';
-import { apiUrl, authMode, fetchBlob } from '@/lib/api';
+import { fetchBlob } from '@/lib/api';
 
-/**
- * Dirección mostrable de una imagen protegida. Con cookie de sesión basta la URL de la API;
- * con sesión por token (web en otro dominio) se descarga con la sesión y se usa una URL local.
- */
+/** Dirección mostrable de una imagen guardada (se lee con la sesión y se usa una URL local). */
 export function useProtectedUrl(path: string | null) {
   const [state, setState] = useState<{ url: string | null; error: boolean }>({ url: null, error: false });
   useEffect(() => {
     if (!path) return;
-    if (authMode === 'cookie') {
-      setState({ url: apiUrl(path), error: false });
-      return;
-    }
     let url: string | null = null;
     let cancelled = false;
     setState({ url: null, error: false });
@@ -32,7 +25,7 @@ export function useProtectedUrl(path: string | null) {
   return state;
 }
 
-/** Imagen servida por la API que requiere sesión (fotos, firmas, códigos QR internos). */
+/** Imagen guardada que requiere sesión (fotos, firmas, códigos QR internos). */
 export function ProtectedImage({ path, alt, className, ...rest }: Omit<ComponentProps<'img'>, 'src'> & { path: string }) {
   const { url, error } = useProtectedUrl(path);
   if (error) {

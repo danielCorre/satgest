@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Alert, Button, Card, Checkbox, DataTable, Input, PageHeader, Select } from '@/components/ui';
+import { LogOut } from 'lucide-react';
+import { Alert, Button, Card, Checkbox, Input, PageHeader, Select } from '@/components/ui';
 import { useConfirm } from '@/components/feedback';
 import { api } from '@/lib/api';
 import { useAuth, useUser, type SessionUser } from '@/lib/auth';
@@ -10,14 +11,12 @@ import { CONTACT_CHANNEL, options } from '@/lib/labels';
 
 interface SessionRow {
   id: string;
-  ip: string | null;
   userAgent: string | null;
-  createdAt: string;
-  lastActivityAt: string;
+  createdAt: string | null;
   current: boolean;
 }
 
-/** Perfil del usuario: datos, contraseña, sesiones abiertas y (clientes) preferencias de aviso. */
+/** Perfil del usuario: datos, contraseña, cierre de sesiones y (clientes) preferencias de aviso. */
 export function ProfilePage() {
   const user = useUser();
   const { setUser, refresh } = useAuth();
@@ -32,14 +31,14 @@ export function ProfilePage() {
     onSuccess: (r) => setUser(r.user),
   });
   const changePw = useAction(() => api.post('/auth/password', { currentPassword: pw.current, newPassword: pw.next }), {
-    success: 'Contraseña cambiada. Se han cerrado el resto de sesiones.',
+    success: 'Contraseña cambiada. Las demás sesiones abiertas se cerrarán en menos de una hora.',
     onSuccess: async () => {
       setPw({ current: '', next: '', repeat: '' });
       await refresh();
     },
   });
   const sessions = useQuery({ queryKey: ['my-sessions'], queryFn: () => api.get<SessionRow[]>('/auth/sessions') });
-  const revoke = useAction((id: string) => api.del(`/auth/sessions/${id}`), { success: 'Sesión cerrada', invalidate: [['my-sessions']] });
+  const revokeAll = useAction(() => api.del('/auth/sessions'), { success: 'Se han cerrado todas las sesiones' });
 
   return (
     <>
@@ -95,35 +94,25 @@ export function ProfilePage() {
           </form>
         </Card>
         {user.role === 'CLIENTE' && <ClientPreferences />}
-        <Card title="Sesiones abiertas" className="lg:col-span-2" bodyClassName="p-0">
-          <DataTable
-            rows={sessions.data}
-            loading={sessions.isLoading}
-            rowKey={(r) => r.id}
-            columns={[
-              { header: 'Dispositivo', cell: (r) => <span className="line-clamp-1 max-w-md text-xs text-slate-600">{r.userAgent ?? '—'}</span> },
-              { header: 'IP', cell: (r) => r.ip ?? '—' },
-              { header: 'Inicio', cell: (r) => fmtDateTime(r.createdAt) },
-              { header: 'Última actividad', cell: (r) => fmtDateTime(r.lastActivityAt) },
-              {
-                header: '',
-                align: 'right',
-                cell: (r) =>
-                  r.current ? (
-                    <span className="text-xs font-medium text-emerald-700">Sesión actual</span>
-                  ) : (
-                    <Button
-                      size="sm"
-                      onClick={async () => {
-                        if ((await confirm({ title: 'Cerrar sesión', message: 'Se cerrará la sesión en ese dispositivo.' })).confirmed) revoke.mutate(r.id);
-                      }}
-                    >
-                      Cerrar
-                    </Button>
-                  ),
-              },
-            ]}
-          />
+        <Card title="Sesión" className="lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-sm text-slate-600">
+              <p>
+                Sesión actual iniciada el <span className="font-medium">{sessions.data?.[0]?.createdAt ? fmtDateTime(sessions.data[0].createdAt) : '—'}</span>
+              </p>
+              <p className="mt-1 line-clamp-1 max-w-2xl text-xs text-slate-500">{sessions.data?.[0]?.userAgent}</p>
+              <p className="mt-2 text-xs text-slate-500">Si ha usado la aplicación en un equipo compartido o cree que alguien conoce su contraseña, cierre todas las sesiones y cambie la contraseña.</p>
+            </div>
+            <Button
+              icon={<LogOut className="size-4" />}
+              loading={revokeAll.isPending}
+              onClick={async () => {
+                if ((await confirm({ title: 'Cerrar todas las sesiones', message: 'Se cerrará la sesión en todos los dispositivos, también en este. Tendrá que volver a iniciar sesión.', confirmLabel: 'Cerrar sesiones' })).confirmed) revokeAll.mutate();
+              }}
+            >
+              Cerrar sesión en todos los dispositivos
+            </Button>
+          </div>
         </Card>
       </div>
     </>

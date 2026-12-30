@@ -10,7 +10,7 @@ import type { TicketDetail } from './types';
 
 const inv = (id: string) => [['ticket', id], ['timer'], ['workshop']];
 
-/** ¿Puede el usuario registrar trabajo técnico en este ticket? (la API lo vuelve a comprobar) */
+/** ¿Puede el usuario registrar trabajo técnico en este ticket? (las reglas de Firestore lo vuelven a comprobar) */
 export function useCanWork(t: TicketDetail) {
   const { can } = useAuth();
   const user = useUser();

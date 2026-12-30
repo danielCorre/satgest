@@ -3,13 +3,11 @@ dist/
 coverage/
 *.log
 
-# Cliente Prisma generado (npm run build / prisma generate)
-apps/api/src/generated/
-
-# Configuración con secretos
+# Configuración local con secretos
 .env
+.env.local
 .proxy-ca.crt
 
-# Datos locales de desarrollo: archivos subidos y copias de seguridad
-/apps/api/storage/
-/apps/api/backups/
+# Firebase CLI y emuladores
+.firebase/
+.firebaserc.local

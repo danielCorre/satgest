@@ -6,101 +6,89 @@ de sistemas informáticos y electrónicos.
 ## 1. Visión general
 
 ```
-┌──────────────────────────────┐        ┌──────────────────────────────────────────┐
-│  Frontend (apps/web)         │  HTTPS │  Backend API REST (apps/api)             │
-│  React 19 + Vite + Tailwind  │ ─────► │  Node.js 22 + Express 5 + TypeScript     │
-│  ─ Panel administración      │  JSON  │  ─ Sesión: cookie o token en cabecera    │
-│  ─ Recepción / atención      │        │  ─ RBAC (roles + permisos) en cada ruta  │
-│  ─ Taller (técnicos)         │        │  ─ Validación de entrada con Zod         │
-│  ─ Seguimiento (kanban)      │        │  ─ Generación PDF / QR / Excel / CSV     │
-│  ─ Portal del cliente        │        │  ─ Notificaciones (email, app, WhatsApp) │
-│  ─ Consulta pública          │        │  ─ Planificador de tareas internas       │
-│  ─ Formulario de entrada     │        │                                          │
-└──────────────────────────────┘        │  ─ Auditoría y copias de seguridad       │
-                                        └───────────────┬──────────────┬───────────┘
-                                                        │ Prisma 7     │ Storage driver
-                                                        ▼              ▼
-                                        ┌────────────────────┐  ┌─────────────────────┐
-                                        │ PostgreSQL 16      │  │ Almacenamiento      │
-                                        │ (base de datos     │  │ privado (disco o S3)│
-                                        │  centralizada)     │  │ fotos, firmas, docs │
-                                        └────────────────────┘  └─────────────────────┘
+┌──────────────────────────────────────────────┐
+│  Navegador (web publicada en GitHub Pages)   │
+│                                              │
+│  Interfaz React 19 + Vite + Tailwind         │
+│   ─ Personal: panel, taller, tickets…        │
+│   ─ Portal del cliente                       │
+│   ─ Seguimiento público y formulario web     │
+│              │ api.get/post… (rutas REST)    │
+│              ▼                               │
+│  Backend en el navegador (src/backend)       │
+│   ─ Enrutador con las mismas rutas REST      │        ┌──────────────────────────────┐
+│   ─ Validación (Zod), permisos por rol       │  SDK   │  Firebase (plan Spark)       │
+│   ─ Máquina de estados, presupuestos, PDF    │ ─────► │   Authentication             │
+│   ─ Procesador de la bandeja de entrada      │        │   Cloud Firestore            │
+│   ─ Tareas automáticas                       │        │   + reglas de seguridad      │
+└──────────────────────────────────────────────┘        └──────────────────────────────┘
 ```
 
-* **Frontend, backend y base de datos separados.** El frontend es una SPA que solo habla con la API
-  (`/api/*`). Se puede publicar de tres formas:
-  * en GitHub Pages, con la API en otro servidor (`VITE_API_URL`; ver `docs/DESPLIEGUE.md`);
-  * servida por la propia API, en un único contenedor;
-  * tras un proxy inverso (Nginx, Traefik).
-* **API REST versionable** (`/api/...`) documentada en `docs/API.md`, apta para integraciones
-  futuras (formularios propios, gestión interna, app móvil).
-* **Base de datos única** compartida por todos los módulos con integridad referencial.
-* **Monorepo** con `npm workspaces`: `apps/api` y `apps/web`.
+- **No hay servidor propio.** La lógica que antes tenía la API (validación, estados, presupuestos, PDF, avisos) se ejecuta en el navegador de quien usa la aplicación, contra Firestore.
+- **La barrera de seguridad son las reglas de Firestore** ([`firestore.rules`](../firestore.rules)), que Google evalúa en cada lectura y escritura. El código del navegador puede modificarse; las reglas no. Por eso cada permiso importante está en las reglas: quién lee cada colección, quién escribe, qué campos puede cambiar cada rol y qué transiciones puede hacer un técnico.
+- **Lo que llega de fuera** (formulario web, mensajes y respuestas de clientes) no puede escribir en los datos internos: se guarda en colecciones de entrada validadas por las reglas (`submissions`, `inbox`), y la aplicación de recepción, responsables o administración lo convierte en tickets, mensajes o decisiones en cuanto alguien de esos roles la tiene abierta.
+- **Proyecciones públicas.** Los datos que pueden ver clientes o visitantes se copian, filtrados, en documentos aparte (`tracking`, `portalClients`, `portalDevices`, `portalQuotes`, `public/company`). Nunca se exponen las fichas internas.
 
-## 2. Backend: estructura modular
+## 2. Backend en el navegador: estructura
 
 ```
-apps/api/
-  prisma/schema.prisma        Modelo de datos
-  prisma/migrations/          Migraciones SQL versionadas
-  prisma/seed.ts              Datos iniciales obligatorios (configuración, administrador, plantillas)
-  prisma/seed-demo.ts         Datos de demostración (opcional, solo entornos de prueba)
-  src/
-    config/env.ts             Configuración validada (Zod) desde variables de entorno
-    lib/                      Infraestructura transversal
-      prisma.ts               Cliente de base de datos
-      crypto.ts               Cifrado AES-256-GCM, tokens, hashes
-      password.ts             Argon2id
-      money.ts                Cálculo de importes en céntimos (sin errores de coma flotante)
-      numbering.ts            Contadores correlativos atómicos (tickets, presupuestos, clientes)
-      storage/                Almacenamiento privado (driver local y S3)
-      pdf/                    Documentos PDF (resguardo, etiqueta, presupuesto, entrega, informes)
-      mailer.ts, whatsapp.ts  Canales de comunicación
-      audit.ts                Registro de auditoría
-      export.ts               Exportación Excel/CSV
-    middleware/               Sesión, CSRF, CORS, RBAC, errores, límites de peticiones
-    modules/<módulo>/         Rutas + servicios por dominio
-      auth, users, branches, settings, clients, devices, tickets, technical,
-      quotes, intake, notifications, portal, public, dashboard, reports,
-      search, warranties, communications, audit, backups, files
-    jobs/scheduler.ts         Tareas periódicas (caducidad de presupuestos, retrasos,
-                              borrado de códigos de acceso, reintento de envíos, copias)
+apps/web/src/backend/
+  index.ts             Arranque: Firebase, sesión, perfil en vivo, procesador y rutas
+  core/
+    router.ts          Rutas REST (GET /tickets/:id…) con permisos por ruta; FileResult para documentos
+    context.ts         Contexto de la petición: Firestore, Auth, usuario y su perfil
+    permissions.ts     Matriz de permisos por rol (la interfaz la usa para menús y botones)
+    tx.ts              Transacciones (escrituras al final) y lotes
+    live.ts            Índices en memoria sincronizados en vivo (listados sin lecturas extra)
+    db.ts, http.ts, errors.ts, validators.ts, money.ts, labels.ts, defaults.ts…
+  modules/
+    auth.ts            Inicio de sesión, contraseña, privacidad del portal, instalación inicial
+    users.ts           Personal: alta (Auth + perfil), roles, cierre de sesiones
+    clients.ts         Clientes, accesos al portal, exportación y anonimización RGPD
+    devices.ts         Equipos, fotos, etiqueta
+    tickets-core.ts    Ticket, numeración, máquina de estados, resúmenes e índices
+    tickets.ts         Rutas de tickets: alta, asignación, estados, entrega, código de acceso…
+    technical.ts       Trabajo técnico: ficha, pruebas, tiempos, materiales, control de calidad
+    quotes-core.ts     Presupuesto, totales, proyecciones para cliente
+    quotes.ts          Rutas de presupuestos: borrador, envío, decisión, PDF
+    intake.ts          Enlaces de entrada web y conversión de solicitudes en tickets
+    portal.ts          Seguimiento público y portal del cliente
+    notifications.ts   Avisos internos y comunicaciones a clientes (plantillas, envío manual)
+    processor.ts       Bandeja de entrada y tareas automáticas
+    analytics.ts, export.ts   Panel, informes, búsqueda global, Excel/CSV, auditoría
+    settings.ts        Configuración, catálogos, plantillas, logotipo
+    files.ts           Archivos en Firestore (troceados), reducción de fotos
+    admin.ts           Archivos, copias de seguridad, mantenimiento
+    pdf/               Resguardo, etiquetas, presupuesto, justificante de entrega, informes
 ```
 
-Cada módulo expone un `Router` de Express. Las rutas declaran el permiso necesario
-(`requirePermission('tickets.update')`) y validan cuerpo y parámetros con Zod antes de llegar
-al servicio. La lógica de negocio (máquina de estados, totales, numeración) vive en los
-servicios, nunca en el frontend.
+La interfaz llama a `api.get('/tickets')`, `api.post('/tickets/123/status', …)` como si hubiera una API; `lib/api.ts` lo envía al enrutador local. Así las pantallas no dependen de Firestore directamente.
 
 ## 3. Frontend: estructura
 
 ```
 apps/web/src/
-  api/            Cliente HTTP (fetch + CSRF + manejo de errores)
-  auth/           Contexto de sesión y comprobación de permisos (can('...'))
-  components/ui/  Sistema de diseño: Button, Input, Select, Modal, DataTable, Badge, Tabs...
-  components/layout/  Menú lateral, cabecera con buscador global, notificaciones, perfil
-  features/       Páginas por módulo (clients, devices, tickets, workshop, quotes, ...)
-  portal/         Portal del cliente y consulta pública
-  lib/            Formateo (moneda, fechas), etiquetas y colores de estados
+  App.tsx              Rutas (personal, portal, públicas) y guardas por rol
+  lib/                 api (llamadas al backend local), auth (sesión y refresco en vivo), consultas…
+  layouts/             Personal, portal del cliente, páginas públicas
+  pages/               Pantallas por módulo
+  components/          Componentes comunes: tablas, formularios, firma, adjuntos…
+  firebase-config.ts   Configuración web del proyecto de Firebase
 ```
 
-* React Query para caché y sincronización con la API (refresco periódico del dashboard
-  y notificaciones).
-* La interfaz oculta lo que el rol no puede hacer, pero **la autorización real siempre se
-  aplica en el backend**.
+Cuando otra persona cambia datos, los índices en vivo avisan a la interfaz y las listas visibles se refrescan solas.
 
-## 4. Roles y permisos (RBAC)
+## 4. Roles y permisos
 
 | Permiso / Rol                               | Admin | Recepción | Técnico | Resp. técnico | Cliente |
 |---------------------------------------------|:-----:|:---------:|:-------:|:-------------:|:-------:|
 | Clientes: ver                               | ✔ | ✔ | ✔ | ✔ | sus datos |
-| Clientes: crear y editar                    | ✔ | ✔ |   |   | perfil propio |
+| Clientes: crear y editar                    | ✔ | ✔ |   |   | preferencias propias |
 | Clientes: dar acceso al portal              | ✔ | ✔ |   |   |   |
 | Clientes: eliminar / anonimizar (RGPD)      | ✔ |   |   |   |   |
 | Equipos: ver / editar                       | ✔ | ✔ | ✔ | ✔ | propios (ver) |
 | Equipos: crear                              | ✔ | ✔ |   | ✔ |   |
-| Reparaciones: ver                           | todas | todas | asignadas y sin asignar | todas | propias |
+| Reparaciones: ver ficha completa            | todas | todas | asignadas y sin asignar | todas | propias (vista pública) |
 | Reparaciones: crear, editar, cancelar       | ✔ | ✔ |   | ✔ |   |
 | Asignar técnicos                            | ✔ |   |   | ✔ |   |
 | Entrada web: crear y gestionar enlaces      | ✔ | ✔ | ✔ | ✔ |   |
@@ -110,18 +98,24 @@ apps/web/src/
 | Entrega con firma                           | ✔ | ✔ |   | ✔ |   |
 | Presupuestos: crear borrador                | ✔ | ✔ | ✔ | ✔ |   |
 | Presupuestos: enviar y registrar decisión   | ✔ | ✔ |   | ✔ | aprobar / rechazar los suyos |
-| Registro de comunicaciones                  | ✔ | ✔ |   | ✔ |   |
+| Comunicaciones a clientes                   | ✔ | ✔ |   | ✔ |   |
 | Panel de control                            | ✔ | ✔ | sus reparaciones | ✔ |   |
 | Informes                                    | ✔ |   |   | ✔ |   |
 | Usuarios, configuración, plantillas, auditoría, copias | ✔ |   |   |   |   |
 
-Toda consulta del código de acceso queda registrada en la auditoría (usuario, fecha e IP).
+Dónde se aplica cada permiso:
 
-La matriz exacta está en `apps/api/src/lib/permissions.ts` y la API la devuelve en
-`GET /api/auth/me` para que el frontend adapte menús y botones.
+- `apps/web/src/backend/core/permissions.ts`: la matriz que usan las rutas y la interfaz.
+- [`firestore.rules`](../firestore.rules): la comprobación real. Entre otras cosas:
+  - el perfil (`users/{uid}`) debe estar activo, y la sesión haberse iniciado después del último cierre de sesiones (`revokedAt`);
+  - un técnico solo lee y modifica los tickets asignados a él o sin asignar, no puede reasignarlos a otra persona, y no puede pasar un ticket a estados reservados a recepción o responsables (presupuesto enviado o aprobado, cancelado, entregado, ni pendiente de recogida saltándose el control de calidad);
+  - un técnico solo crea y edita presupuestos en borrador;
+  - los códigos de acceso (`secrets`) solo los leen recepción, responsables, administración y el técnico asignado; nadie puede listarlos;
+  - la numeración (`counters`) solo avanza de uno en uno;
+  - la auditoría solo admite añadir registros, con la hora del servidor y el usuario real;
+  - un cliente solo lee sus proyecciones y solo cambia sus preferencias de contacto.
 
-Las transiciones de estado de los tickets también dependen del rol
-(`apps/api/src/modules/tickets/status-machine.ts`).
+Las transiciones de estado dependen también del rol (`tickets-core.ts`, `TRANSITIONS`).
 
 ## 5. Ciclo de vida del ticket (máquina de estados)
 
@@ -140,115 +134,47 @@ RECIBIDO ─► PENDIENTE_DIAGNOSTICO ─► EN_DIAGNOSTICO ─┬─► PENDIEN
        NO_REPARABLE ─► PENDIENTE_RECOGIDA / ENTREGADO
 ```
 
-* Cada cambio queda en `TicketStatusHistory` (estado anterior, nuevo, usuario, fecha y comentario)
-  y en la línea de tiempo `TicketActivity`.
-* Transiciones automáticas: enviar presupuesto → `PRESUPUESTO_ENVIADO` (también desde `RECIBIDO` o
-  `PENDIENTE_DIAGNOSTICO`, para el presupuesto directo en mostrador); el cliente lo abre →
-  `PENDIENTE_APROBACION`; aprobación → `PRESUPUESTO_APROBADO`.
+* Cada cambio queda en el historial de estados del ticket (estado anterior, nuevo, usuario, fecha y comentario) y en la línea de tiempo (`tickets/{id}/activities`).
+* Transiciones automáticas: enviar presupuesto → `PRESUPUESTO_ENVIADO` (también desde `RECIBIDO` o `PENDIENTE_DIAGNOSTICO`, para el presupuesto directo en mostrador); el cliente lo abre → `PENDIENTE_APROBACION`; aprobación → `PRESUPUESTO_APROBADO`.
 * Al entregar un equipo reparado se crea automáticamente la **garantía** de la reparación.
-* Ciertos cambios disparan notificaciones al cliente según plantillas configurables.
+* Ciertos cambios preparan avisos al cliente según las plantillas configuradas.
 
-## 6. Modelo de datos
+## 6. Modelo de datos (Firestore)
 
-```mermaid
-erDiagram
-  Branch ||--o{ User : "trabaja en"
-  Branch ||--o{ Ticket : "registra"
-  Department ||--o{ User : ""
-  Department ||--o{ Ticket : ""
-  Client ||--o{ Device : "posee"
-  Client ||--o{ Ticket : "abre"
-  Client ||--o{ Quote : ""
-  Client ||--o{ User : "acceso portal"
-  DeviceCategory ||--o{ Device : "clasifica"
-  Device ||--o{ Ticket : "intervenciones"
-  Device ||--o{ Warranty : ""
-  User ||--o{ Ticket : "técnico asignado"
-  Ticket ||--o{ TicketStatusHistory : "cambios de estado"
-  Ticket ||--o{ TicketActivity : "línea de tiempo"
-  Ticket ||--|| TechnicalReport : "ficha técnica"
-  Ticket ||--o{ TicketTest : "pruebas"
-  Ticket ||--o{ TimeEntry : "horas"
-  Ticket ||--o{ TicketMaterial : "materiales"
-  Ticket ||--o{ Attachment : "fotos/documentos/firmas"
-  Ticket ||--o{ TicketMessage : "mensajes con cliente"
-  Ticket ||--o{ Quote : ""
-  Ticket ||--o| Warranty : "genera"
-  Warranty ||--o{ Ticket : "reclamaciones"
-  Quote ||--o{ QuoteLine : ""
-  Quote ||--o{ QuoteEvent : "trazabilidad"
-  IntakeLink ||--o{ Ticket : "solicitudes web"
-  User ||--o{ IntakeLink : "crea"
-  User ||--o{ Session : ""
-  User ||--o{ Notification : "avisos en app"
-  User ||--o{ AuditLog : ""
-  Client ||--o{ OutboundMessage : "comunicaciones"
-  MessageTemplate ||--o{ OutboundMessage : ""
-```
-
-### Entidades principales
-
-| Entidad | Descripción | Claves y relaciones |
+| Colección | Contenido | Quién la lee |
 |---|---|---|
-| `CompanySettings` | Datos de la entidad, logotipo, IVA por defecto, precio hora para presupuestos, textos legales, etiquetas, retención de datos | Registro único (id = 1) |
-| `Branch` / `Department` | Sucursales y departamentos técnicos (multisede) | Usuarios, clientes, tickets y enlaces de entrada referencian la sucursal |
-| `User` | Personal y usuarios del portal (rol `CLIENTE` con `clientId`) | Contraseña Argon2id, bloqueo por intentos, sesiones |
-| `Session` / `UserToken` | Sesiones de servidor (token aleatorio, solo se guarda su hash SHA-256) y tokens de activación/restablecimiento | Expiración por inactividad y absoluta, revocables |
-| `Client` | Cliente particular o empresa, nº automático `CLI-000001` | Equipos, tickets, presupuestos, garantías |
-| `DeviceCategory` | Tipos de dispositivo configurables | — |
-| `Device` | Ficha del equipo (nº de serie, marca, modelo, nº de inventario interno, estado físico, accesorios, fotos) | Pertenece a un cliente; historial = tickets |
-| `Ticket` | Orden de reparación `SAT-AAAA-NNNNN` | Cliente, equipo, técnico, sucursal, estado, prioridad, código de acceso cifrado, código de seguimiento, enlace de entrada de origen |
-| `TicketStatusHistory` | Registro inmutable de cambios de estado | Usuario + fecha + comentario |
-| `TicketActivity` | Línea de tiempo de actuaciones (públicas o internas) | — |
-| `TechnicalReport` | Ficha técnica: problema, causa, diagnóstico, solución, componentes, pruebas, resultado, recomendaciones | 1:1 con ticket |
-| `TicketTest` | Pruebas de funcionamiento con resultado OK/KO | — |
-| `TimeEntry` | Partes de horas (cronómetro o manual) | Técnico |
-| `TicketMaterial` | Materiales y piezas utilizados (texto libre, cantidad y precio orientativo para el presupuesto) | Usuario que lo añade |
-| `Attachment` | Fotos de entrada/salida/técnicas, documentos, firmas, logotipo | Almacenamiento privado, acceso controlado |
-| `Quote` / `QuoteLine` / `QuoteEvent` | Presupuestos `PRE-AAAA-NNNNN`, líneas, trazabilidad de envío/visualización/decisión (fecha, IP, canal, firmante) | Cliente, ticket |
-| `IntakeLink` | Enlace al formulario público de entrada: token aleatorio, nombre, texto de bienvenida, técnico y prioridad por defecto, caducidad, activo | Creador, sucursal; tickets recibidos |
-| `Warranty` | Garantía de reparación (inicio, fin, condiciones) | Ticket origen, equipo, cliente; reclamaciones = tickets de garantía |
-| `Notification` | Avisos internos en la aplicación | Usuario |
-| `MessageTemplate` / `OutboundMessage` | Plantillas por evento y canal; registro de cada comunicación enviada (estado, error, reintentos) | Cliente, ticket |
-| `TicketMessage` | Conversación cliente ↔ SAT desde el portal | Ticket |
-| `TaxRate` | Tipos de IVA configurables | — |
-| `Counter` | Contadores atómicos para numeraciones | — |
-| `AuditLog` | Auditoría (quién, qué, cuándo, desde dónde, cambios) | Usuario |
-| `Backup` | Copias de seguridad generadas | — |
+| `config/company`, `config/catalog` | Datos de la entidad y ajustes; sedes, departamentos, IVA, tipos de equipo | Personal |
+| `public/company` | Proyección pública: nombre, contacto, logotipo, textos legales, tipos de equipo | Cualquiera |
+| `templates/{evento_canal}` | Plantillas de mensajes | Personal |
+| `users/{uid}` (+ `notifications`) | Perfil: rol, activo, sede, color, cronómetro, `revokedAt` | La propia persona y el personal |
+| `clients/{id}`, `clientIndex/{0..7}` | Fichas de cliente y su índice resumido | Personal |
+| `portalClients/{id}` | Lo que ve el cliente de su ficha | El propio cliente y el personal |
+| `devices/{id}`, `deviceIndex/{0..7}`, `portalDevices/{id}` | Equipos, índice y proyección para el portal | Personal; el cliente, los suyos |
+| `tickets/{id}` (+ `activities`), `ticketIndex/{AAAA-MM}` | Tickets completos y su índice mensual resumido | Personal (técnico: asignados o sin asignar) |
+| `secrets/{ticketId}` | Código de acceso al equipo | Recepción, responsables, administración y el técnico asignado |
+| `tracking/{número_código}` (+ `messages`) | Vista pública del ticket y conversación; el identificador es secreto | Quien conoce número y código; el cliente, los suyos |
+| `quotes/{id}`, `quoteIndex/{AAAA-MM}`, `portalQuotes/{id}` | Presupuestos, índice y proyección para el portal | Personal; el cliente, los suyos |
+| `files/{id}` (+ `chunks`) | Fotos, firmas y documentos en trozos de menos de 1 MB | Personal; el cliente, los marcados como visibles |
+| `outbox/{id}` | Comunicaciones a clientes y su estado (pendiente, enviada, descartada) | Personal |
+| `intakeLinks/{id}`, `intakeForms/{token}` | Enlaces de entrada web y su proyección pública | Personal; el formulario, con el enlace |
+| `submissions/{código}` | Solicitudes del formulario web hasta que se registran (después solo queda la referencia) | Quien conoce el código; recepción y responsables |
+| `inbox/{id}` | Mensajes, respuestas a presupuestos, privacidad y preferencias enviados por clientes | Recepción, responsables y administración |
+| `audit/{id}` | Auditoría (solo añadir) | Administración |
+| `counters/{clave}` | Numeración correlativa (tickets, clientes, presupuestos) | Personal |
+| `meta/setup`, `meta/maintenance`, `backups/{id}` | Instalación, tareas automáticas, registro de copias | Según el caso |
+
+Los listados (tickets, clientes, equipos, presupuestos) se leen de índices resumidos y se mantienen en memoria con actualizaciones en vivo: abrir una lista no vuelve a leer cada documento, lo que mantiene el consumo dentro de la cuota gratuita.
 
 ## 7. Decisiones técnicas clave
 
-* **Importes**: columnas `Decimal(12,2)` en PostgreSQL; los cálculos se hacen en céntimos enteros
-  con redondeo por línea, desglose de IVA por tipo y descuentos por línea y global.
-* **Numeración correlativa**: tabla `Counter` incrementada con `INSERT ... ON CONFLICT DO UPDATE`
-  dentro de la misma transacción que crea el documento → sin duplicados ni huecos.
-* **Entrada pública de tickets**: el token del enlace solo permite enviar solicitudes, nunca leer
-  datos. La ficha de un cliente existente solo se reutiliza si coinciden correo y teléfono; el
-  formulario exige consentimiento, lleva un campo trampa y un límite de envíos por IP.
-* **Datos sensibles**: los códigos de acceso a dispositivos se cifran con AES-256-GCM (clave en
-  `DATA_ENCRYPTION_KEY`), solo se muestran a roles autorizados, cada visualización se audita y se
-  eliminan automáticamente tras la entrega (plazo configurable).
-* **Archivos privados**: nunca se sirven como estáticos; `GET /api/files/:id` comprueba permisos.
-  Las fotos se reorientan y se eliminan sus metadatos EXIF (geolocalización).
-* **Sesiones**: cookie `HttpOnly`, `SameSite=Lax`, y `Secure` (junto con HSTS) cuando `APP_URL` usa HTTPS;
-  token CSRF por sesión en cabecera `X-CSRF-Token` para cualquier petición que modifique datos.
-  Con la web en otro dominio (GitHub Pages) el mismo token de sesión viaja en
-  `Authorization: Bearer`, sin cookie ni CSRF, y la API limita los orígenes con CORS.
-* **Escalabilidad**: API sin estado (sesiones en BD) → varias instancias tras un balanceador;
-  almacenamiento S3 compatible; índices en búsquedas frecuentes; paginación en todos los listados;
-  modelo preparado para sucursales, departamentos y clientes empresariales con varios usuarios.
-
-## 8. Fases de desarrollo
-
-| Fase | Contenido | Ubicación principal |
-|---|---|---|
-| 1 | Arquitectura, BD, autenticación | `prisma/`, `modules/auth`, `middleware/` |
-| 2 | Clientes y dispositivos | `modules/clients`, `modules/devices` |
-| 3 | Tickets y órdenes de reparación | `modules/tickets` |
-| 4 | Gestión técnica y asignación | `modules/technical` |
-| 5 | Presupuestos y aprobaciones | `modules/quotes` |
-| 6 | Entrada pública de tickets | `modules/intake` |
-| 7 | Notificaciones y portal del cliente | `modules/notifications`, `modules/portal`, `modules/public` |
-| 8 | Documentos PDF | `lib/pdf` |
-| 9 | Dashboard, estadísticas e informes | `modules/dashboard`, `modules/reports` |
-| 10 | Seguridad, pruebas y optimización | `middleware/`, `apps/api/tests/` (Vitest + Supertest) |
+| Decisión | Motivo |
+|---|---|
+| Firebase en plan Spark, sin servidor | Coste cero y sin mantenimiento de servidores; GitHub Pages sirve la web |
+| Lógica en el navegador con rutas REST | Las pantallas se reutilizan sin cambios y la lógica queda en módulos probados |
+| Reglas de Firestore como barrera de seguridad | Son lo único que no puede alterar quien manipula el navegador |
+| Bandeja de entrada para lo que envían los clientes | Sin funciones en la nube (plan Spark), lo valida la regla y lo procesa una sesión del personal |
+| Proyecciones públicas separadas | Clientes y visitantes nunca leen fichas internas, ni con consultas manipuladas |
+| Índices resumidos con actualización en vivo | Listados rápidos y pocas lecturas |
+| Escrituras al final de cada transacción | Firestore exige todas las lecturas antes de escribir; los módulos pueden escribir en orden natural |
+| PDF y Excel en el navegador | Sin servidor; PDFKit y ExcelJS se cargan solo cuando se necesitan |
+| Avisos al cliente con envío manual | El plan gratuito no permite enviar correos desde servidor; el texto se prepara con la plantilla y se envía con un clic |

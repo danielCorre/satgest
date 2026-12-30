@@ -1,55 +1,50 @@
 # SATGest · Seguridad y protección de datos (RGPD)
 
-Este documento resume las medidas técnicas que incorpora la aplicación. No sustituye las obligaciones de la empresa como responsable del tratamiento:
+Este documento resume las medidas técnicas que incorpora la aplicación. No sustituye las obligaciones de la entidad como responsable del tratamiento:
 
 - registro de actividades;
 - información a los clientes;
-- contratos de encargado con los proveedores (alojamiento de la API y de la base de datos, almacenamiento de archivos, correo, WhatsApp);
+- contrato de encargado del tratamiento con Google (Firebase) y, si procede, con GitHub;
 - gestión de brechas de seguridad.
+
+## Dónde están los datos
+
+| Componente | Qué contiene |
+|---|---|
+| GitHub Pages | Solo la interfaz (código público, sin datos ni credenciales) |
+| Firebase Authentication | Cuentas: correo, nombre y contraseña (guardada por Google con un algoritmo de derivación de claves, nunca en claro) |
+| Cloud Firestore | Todos los datos de la aplicación, en la ubicación elegida al crear la base (recomendado: Europa) |
+| Navegador de cada persona | La sesión de Firebase y los datos que esté consultando, en memoria (la caché de Firestore no se guarda en el disco) |
+
+Google actúa como encargado del tratamiento. Acepte las condiciones de tratamiento de datos de Firebase en la consola (**Configuración del proyecto → Privacidad / Condiciones de tratamiento de datos**) e inclúyalo en el registro de actividades.
 
 ## Acceso y sesiones
 
 **Contraseñas**
 
-- Mínimo 10 caracteres, con letras y números.
-- Se guardan con **Argon2id** (19 MiB de memoria, 2 iteraciones), nunca en claro.
-- El administrador inicial y los usuarios creados por un administrador deben **cambiar la contraseña en el primer acceso**. Hasta entonces, el servidor rechaza cualquier modificación de datos.
+- La aplicación exige un mínimo de 10 caracteres, con letras y números.
+- Las guarda Firebase Authentication; ni la aplicación ni la base de datos las conocen.
+- Las cuentas que crea un administrador deben **cambiar la contraseña en el primer acceso**.
+- Recomendado: en la consola de Firebase, **Authentication → Configuración → Política de contraseñas**, exija la misma longitud mínima para que también se aplique en las páginas propias de Firebase.
 
-**Bloqueo por intentos**
+**Intentos de acceso**
 
-- 5 intentos fallidos bloquean la cuenta 15 minutos.
-- Además, cada IP tiene un límite de 20 intentos fallidos cada 15 minutos.
-- Los intentos fallidos quedan en la auditoría, incluidos los de usuarios inexistentes.
+- Firebase bloquea temporalmente las cuentas y direcciones que acumulan intentos fallidos («Demasiados intentos»).
+- El mensaje de error no distingue entre usuario inexistente y contraseña incorrecta, y la recuperación de contraseña no revela si un correo está registrado.
+- Recomendado: mantenga activada la **protección contra la enumeración de correos electrónicos** (Authentication → Configuración → Acciones de usuario).
 
 **Sesiones**
 
-- Se guardan en la base de datos. El navegador solo recibe un identificador aleatorio en una cookie `HttpOnly` y `SameSite=Lax`, que JavaScript no puede leer.
-- La cookie es `Secure` cuando `APP_URL` usa HTTPS.
-- En la base de datos solo se guarda la huella SHA-256 del identificador.
-- Caducan por inactividad (`SESSION_IDLE_MINUTES`, 120 por defecto) y por duración máxima (`SESSION_ABSOLUTE_HOURS`, 12 por defecto).
-- Cada usuario puede ver y cerrar sus sesiones abiertas desde su perfil.
-- Al cambiar la contraseña se cierran las demás sesiones.
-
-**Web publicada en otro dominio (GitHub Pages)**
-
-Los navegadores bloquean las cookies entre dominios distintos, así que en este modo:
-
-- el identificador de sesión se guarda en el almacenamiento local del navegador y viaja en la cabecera `Authorization`;
-- sigue caducando en el servidor por inactividad y por duración máxima, y **Cerrar sesión** lo invalida;
-- la API solo responde a navegadores que llegan desde el origen de `APP_URL` (CORS);
-- la web lleva una política de seguridad de contenidos que solo permite ejecutar sus propios scripts y conectar con la API, para que un script ajeno no pueda leer la sesión;
-- en ordenadores compartidos hay que cerrar sesión al terminar.
-
-GitHub Pages solo aloja la interfaz (código público sin datos). Los datos personales están únicamente en la API, la base de datos y el almacenamiento de archivos.
+- Se cierran solas tras **2 horas sin actividad** y, en todo caso, a las **12 horas** de iniciarse. La pantalla de acceso indica el motivo.
+- Cada persona puede **cerrar su sesión en todos los dispositivos** desde su perfil, y el administrador puede cerrar las de cualquier usuario (Administración → Usuarios). Las reglas de Firestore rechazan desde ese momento las sesiones anteriores, y las pantallas abiertas vuelven al inicio de sesión.
+- Desactivar un usuario o cambiar su rol cierra su sesión al momento.
+- En ordenadores compartidos hay que cerrar sesión al terminar.
 
 **Otras protecciones**
 
-- **CSRF**: con cookie, toda petición que modifica datos exige la cabecera `X-CSRF-Token`, ligada a la sesión. Con la sesión en `Authorization` no hace falta, porque el navegador no la envía por su cuenta.
-- **Enlaces de un solo uso** (activación del portal, recuperación de contraseña): caducan y se invalidan al usarse. La recuperación no revela si un correo está registrado.
-- **Cabeceras de seguridad** (Helmet):
-  - CSP restrictiva (solo recursos propios, sin scripts en línea);
-  - `X-Content-Type-Options`, `Referrer-Policy` y protección frente a *clickjacking*;
-  - HSTS con HTTPS.
+- La web lleva una **política de seguridad de contenidos** (CSP) que solo permite ejecutar sus propios scripts y conectar con Firebase, para que un script ajeno no pueda leer la sesión ni enviar datos a otro sitio.
+- Los enlaces de los correos de Firebase (elegir o restablecer contraseña) son de un solo uso y caducan.
+- Los formularios públicos (entrada web, seguimiento) tienen campo trampa contra robots y límites de tamaño validados por las reglas.
 
 ## Control de acceso por roles
 
@@ -57,39 +52,40 @@ GitHub Pages solo aloja la interfaz (código público sin datos). Los datos pers
 |---|---|
 | Administrador | Todo, incluidos usuarios, configuración, auditoría y copias de seguridad |
 | Recepción | Clientes, equipos, tickets (alta, entrega y cancelación), enlaces de entrada web, presupuestos y comunicaciones; no accede a informes ni administración |
-| Técnico | Panel de taller con sus tickets asignados; ficha técnica, tiempos, materiales y pruebas; enlaces de entrada web; no accede a informes ni administración |
+| Técnico | Panel de taller con sus tickets asignados o sin asignar; ficha técnica, tiempos, materiales y pruebas; enlaces de entrada web; no accede a informes ni administración |
 | Responsable técnico | Lo del técnico sobre todos los tickets, más asignación, control de calidad, envío de presupuestos e informes |
 | Cliente | Solo el portal, y solo con los datos de su propia empresa o persona |
 
-- Los permisos se comprueban **en el servidor** en cada petición. La interfaz oculta lo que el rol no puede usar, pero no es la barrera de seguridad.
-- La matriz completa está en [ARQUITECTURA.md](ARQUITECTURA.md#4-roles-y-permisos-rbac).
-- Un registro que el usuario no puede ver responde «no encontrado», sin confirmar que existe.
+- La interfaz oculta lo que el rol no puede usar, pero **la barrera de seguridad son las reglas de Firestore** ([`firestore.rules`](../firestore.rules)): se evalúan en los servidores de Google en cada lectura y escritura, y no se pueden saltar modificando la web.
+- Los clientes y visitantes nunca leen fichas internas: solo proyecciones con los datos que les corresponden (seguimiento, portal).
+- La matriz completa y lo que comprueban las reglas está en [ARQUITECTURA.md](ARQUITECTURA.md#4-roles-y-permisos).
+- Las pruebas automáticas comprueban con los emuladores que las reglas rechazan los accesos indebidos (por ejemplo, que un técnico lea el código de acceso de un ticket ajeno o se salte el control de calidad).
 
 ## Códigos de acceso a los equipos (datos especialmente sensibles)
 
 El PIN, la contraseña o el patrón de desbloqueo que deja el cliente:
 
-- **Se cifran** con AES-256-GCM (cifrado autenticado), con una clave que solo está en el servidor (`DATA_ENCRYPTION_KEY`). En la base de datos y en las copias de seguridad solo hay texto cifrado.
-- **Los consultan solo**:
-  - Recepción, el responsable técnico y el administrador;
+- **Se guardan aparte** (colección `secrets`), nunca dentro del ticket, de los listados, PDF, mensajes, el portal ni las copias de seguridad.
+- **Solo los pueden leer**, según las reglas de Firestore:
+  - recepción, el responsable técnico y el administrador;
   - el técnico, únicamente en los tickets que tiene asignados.
 
-  El código nunca aparece en listados, PDFs, correos, el portal ni los registros del servidor. Se muestra solo al pulsar «Ver código», con `Cache-Control: no-store`.
-- **Cada consulta queda registrada**: en la auditoría (usuario, fecha, IP) y en el historial del ticket.
+  Nadie puede listar la colección: solo leer el código de un ticket concreto. Se muestra al pulsar «Ver código».
+- **Cada consulta desde la aplicación queda registrada** en la auditoría (usuario y fecha) y en el historial del ticket.
 - **Se eliminan automáticamente** cuando el equipo se entrega o se cancela y pasa el plazo de «Conservar códigos de acceso tras entrega» (Configuración → Taller y documentos; 7 días por defecto, 0 para borrarlos al entregar). El técnico o recepción también pueden borrarlo en cuanto deja de ser necesario. El historial deja constancia del borrado.
+- **Cifrado**: Google cifra todos los datos de Firestore en reposo y en tránsito. Con el plan gratuito no hay un servidor propio que guarde una clave adicional, así que la protección específica de estos códigos es el acceso restringido por reglas, la separación del resto de datos y el borrado automático.
 
 ## Archivos (fotos, firmas, documentos)
 
-- Se guardan en almacenamiento **privado**: en disco fuera de la carpeta pública, o en un bucket S3 privado. Solo se sirven a través de la API, tras comprobar que el usuario puede ver el ticket o equipo al que pertenecen.
-- Se aceptan JPG, PNG, WEBP y PDF, de hasta 15 MB. El tipo real se detecta por el contenido.
-- Las fotos se reprocesan: se corrige la orientación, se limita el tamaño y **se eliminan los metadatos EXIF**, incluida la geolocalización.
-- Las fotos solo son visibles en el portal si el personal las marca como públicas.
+- Se guardan en Firestore, troceados, con las mismas reglas que el ticket o equipo al que pertenecen. El cliente solo ve en el portal las fotos que el personal marca como visibles.
+- Se aceptan JPG, PNG, WEBP y PDF, de hasta 5 MB. El tipo real se detecta por el contenido, no por la extensión.
+- Las fotos se reducen y se vuelven a codificar en el navegador antes de subirlas: se corrige la orientación y **se eliminan los metadatos EXIF**, incluida la geolocalización.
 
 ## Auditoría
 
-Se registran con usuario, fecha, IP y navegador:
+Se registran, con usuario, fecha y navegador:
 
-- los accesos;
+- los inicios de sesión;
 - las altas, cambios (con valores anteriores y nuevos) y bajas;
 - los cambios de estado;
 - las consultas de códigos de acceso;
@@ -98,52 +94,59 @@ Se registran con usuario, fecha, IP y navegador:
 - las copias de seguridad;
 - los cambios de configuración.
 
-Se consulta en Administración → Auditoría y copias, con filtros y exportación a Excel o CSV.
+Las reglas solo permiten **añadir** registros, con la hora del servidor y el usuario real de la sesión: nadie, ni el administrador, puede modificarlos ni borrarlos desde la aplicación. Se consulta en Administración → Auditoría y copias, con filtros y exportación a Excel o CSV.
+
+Sin servidor propio no se registra la dirección IP.
 
 ## Derechos de los interesados
 
 | Derecho | Cómo se ejerce |
 |---|---|
-| Información | El texto «Información básica de protección de datos» (Configuración → Taller y documentos) aparece en el resguardo, al activar el portal y en el formulario de entrada web, donde aceptarlo es obligatorio. En el alta del cliente se registra la fecha de aceptación de la política de privacidad y, por separado, el consentimiento para comunicaciones comerciales |
-| Acceso y portabilidad | En la ficha del cliente, «Exportar datos» descarga en JSON todos sus datos: ficha, equipos, tickets (historial de estados, actuaciones públicas, informe técnico, materiales y mensajes), presupuestos y comunicaciones enviadas |
+| Información | El texto «Información básica de protección de datos» (Configuración → Taller y documentos) aparece en el resguardo, en el formulario de entrada web (donde aceptarlo es obligatorio) y en el primer acceso al portal, que también exige aceptarlo. En el alta del cliente se registra la fecha de aceptación de la política de privacidad y, por separado, el consentimiento para comunicaciones comerciales |
+| Acceso y portabilidad | En la ficha del cliente, «Exportar datos» descarga en JSON todos sus datos: ficha, equipos, tickets (historial de estados, actuaciones públicas, informe técnico, materiales y mensajes), presupuestos y comunicaciones |
 | Rectificación | Edición de la ficha del cliente (auditada) |
 | Supresión | Si el cliente no tiene historial, se puede eliminar. Si lo tiene, se **anonimiza** (ver abajo) |
-| Oposición a comunicaciones | Canal preferido «Ninguno» y consentimiento comercial desactivado en la ficha |
+| Oposición a comunicaciones | Canal preferido «Ninguno» y consentimiento comercial desactivado en la ficha; el cliente también puede cambiarlo desde el portal |
 
 **Anonimización** (ficha del cliente → «Anonimizar cliente»; requiere que no tenga reparaciones abiertas). Es irreversible:
 
 - borra nombre, NIF, contacto, dirección y notas, y desactiva el cliente;
-- elimina sus usuarios del portal y los mensajes que escribió;
-- borra los códigos de acceso y los datos de quien recogió el equipo;
-- borra las **firmas** de recepción y entrega y los **documentos** adjuntos, también del almacenamiento;
-- vacía el texto de las comunicaciones enviadas;
+- desactiva sus usuarios del portal y borra su nombre y correo del perfil;
+- borra los mensajes que escribió, los códigos de acceso y los datos de quien recogió el equipo;
+- borra las **firmas** de recepción y entrega y los **documentos** adjuntos;
+- vacía el texto de las comunicaciones;
 - desactiva el seguimiento público de sus tickets.
 
 Se conservan el historial técnico y las fotos técnicas de los equipos, ya sin vínculo con la persona. La operación queda en la auditoría.
+
+Si el cliente tenía acceso al portal, elimine también su cuenta en la consola de Firebase → **Authentication → Usuarios** (busque su correo → Eliminar cuenta). La aplicación ya la ha desactivado, pero el correo sigue en Authentication hasta que se borra allí.
 
 ## Conservación de datos
 
 | Dato | Plazo en la aplicación |
 |---|---|
 | Códigos de acceso | Hasta el plazo configurado tras la entrega o cancelación |
-| Sesiones y enlaces de un solo uso | Se purgan 30 días después de caducar |
-| Copias de seguridad automáticas | El número configurado; las más antiguas se borran solas |
+| Solicitudes de la entrada web | Se borran los datos personales al registrarse como ticket; la referencia, a los 90 días |
+| Copias de seguridad | Archivos descargados: los conserva y borra la entidad |
 | Clientes, tickets y presupuestos | Hasta que se anonimizan o eliminan |
 
-La empresa debe fijar su política de conservación (por ejemplo, anonimizar clientes sin actividad tras el plazo de garantía y de responsabilidades) y aplicarla periódicamente.
+La entidad debe fijar su política de conservación (por ejemplo, anonimizar clientes sin actividad tras el plazo de garantía y de responsabilidades) y aplicarla periódicamente.
 
 ## Copias de seguridad
 
-- Contienen datos personales y **no van cifradas** (los códigos de acceso sí, dentro de la copia). Guárdelas en destinos cifrados y con acceso restringido. Consulte [OPERACION.md](OPERACION.md#copias-de-seguridad).
-- Tras una anonimización, las copias anteriores aún contienen los datos originales hasta que se borran por antigüedad. Téngalo en cuenta en la política de conservación de copias.
+- Contienen datos personales y **no van cifradas** (los códigos de acceso no se incluyen). Guárdelas en destinos cifrados y con acceso restringido. Consulte [OPERACION.md](OPERACION.md#copias-de-seguridad).
+- Tras una anonimización, las copias anteriores aún contienen los datos originales hasta que se borran. Téngalo en cuenta en la política de conservación de copias.
+- La clave de cuenta de servicio que usa la restauración da acceso completo al proyecto: revóquela y bórrela al terminar.
 
-## Despliegue seguro: lista de comprobación
+## Puesta en marcha segura: lista de comprobación
 
-- [ ] Publicar con HTTPS (`APP_URL=https://…`) tras un proxy inverso, con `TRUST_PROXY=1` y el puerto de la aplicación no expuesto directamente. En Render o Railway, el HTTPS lo pone la plataforma.
-- [ ] Desactivar o poner caducidad a los enlaces de entrada web que ya no se usen, y cambiar la dirección de uno si se ha difundido donde no debía.
-- [ ] `DATA_ENCRYPTION_KEY` y `POSTGRES_PASSWORD` largas y aleatorias, guardadas fuera del servidor. El archivo `.env` debe ser legible solo por el administrador del sistema.
-- [ ] Cambiar la contraseña inicial del administrador y crear un usuario por persona, sin cuentas compartidas.
-- [ ] Copias automáticas activadas y copiadas fuera del servidor; probar una restauración.
-- [ ] Actualizar el sistema operativo, Docker y SATGest regularmente.
-- [ ] Revisar la auditoría periódicamente, sobre todo las consultas de códigos de acceso y los accesos fallidos.
+- [ ] Reglas de `firestore.rules` publicadas en el proyecto (nunca el «modo de prueba» abierto).
+- [ ] Instalación inicial hecha justo después de publicar la web.
+- [ ] Solo el dominio de GitHub Pages (y `localhost`, si se desarrolla) en los dominios autorizados de Authentication.
+- [ ] Protección contra la enumeración de correos activada y política de contraseñas configurada.
+- [ ] Un usuario por persona, sin cuentas compartidas; desactivar a quien deje la entidad.
+- [ ] Cuenta de Google propietaria del proyecto de Firebase con verificación en dos pasos, y al menos dos personas propietarias.
+- [ ] Copias descargadas con regularidad y guardadas cifradas; probar una restauración en un proyecto de pruebas.
+- [ ] Desactivar o poner caducidad a los enlaces de entrada web que ya no se usen.
+- [ ] Revisar la auditoría periódicamente, sobre todo las consultas de códigos de acceso.
 - [ ] Completar en Configuración los textos legales: información RGPD y condiciones del resguardo, del presupuesto y de la entrega.

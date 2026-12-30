@@ -2,7 +2,7 @@
 
 Sistema de ticketing y gestión de reparaciones del servicio de asistencia técnica (SAT) de equipos informáticos y electrónicos, preparado para la Fundación Juan XXIII.
 
-La instalación arranca con el nombre de la fundación (variables `SEED_COMPANY_*`). El CIF, la dirección, el teléfono, el correo y el logotipo se completan en **Administración → Configuración → Empresa**, y aparecen en la aplicación, los PDF y los correos.
+Funciona **sin servidor propio**: la web se publica gratis en **GitHub Pages** y los datos se guardan en **Firebase** (Authentication para las cuentas y Firestore como base de datos), en el plan gratuito Spark.
 
 Cubre todo el ciclo de una reparación:
 
@@ -17,178 +17,120 @@ Es solo ticketing: no incluye facturación, cobros, inventario ni agenda.
 
 | Área | Qué incluye |
 |---|---|
-| Entrada web | Enlaces a un formulario público que cualquier operario puede crear; cada envío crea el ticket al momento, con aviso interno, código QR para el mostrador y caducidad o desactivación |
-| Recepción | Clientes, equipos (12 tipos), alta de tickets `SAT-2026-00001`, resguardo y etiqueta con QR, firma en pantalla, fotos, código de acceso cifrado |
+| Entrada web | Enlaces a un formulario público que cualquier operario puede crear; cada envío se convierte en ticket con aviso interno; código QR para el mostrador; caducidad o desactivación |
+| Recepción | Clientes, equipos (12 tipos), alta de tickets `SAT-2026-00001`, resguardo y etiqueta con QR, firma en pantalla, fotos, código de acceso con acceso restringido |
 | Taller | Panel del técnico, 15 estados con historial, diagnóstico, ficha técnica, pruebas, tiempos, materiales utilizados, control de calidad |
-| Presupuestos | Mano de obra, piezas, materiales, desplazamiento, servicios y descuentos; IVA configurable; PDF y correo; aceptación o rechazo trazado (portal, enlace público o personal) |
+| Presupuestos | Mano de obra, piezas, materiales, desplazamiento, servicios y descuentos; IVA configurable; PDF; aceptación o rechazo trazado (portal, enlace público o personal) |
 | Clientes | Portal con sus reparaciones, presupuestos y mensajes; seguimiento público con nº de ticket + código |
+| Comunicaciones | Avisos al cliente redactados con plantillas, listos para enviar con un clic por correo o WhatsApp |
 | Gestión | Panel con indicadores y gráficas, informes PDF, exportación a Excel/CSV, búsqueda global, garantías |
 | Administración | Usuarios y roles, plantillas de mensajes, datos de la fundación y logotipo, auditoría, copias de seguridad, RGPD |
 
-Roles: **Administrador**, **Recepción**, **Técnico**, **Responsable técnico** y **Cliente**. Los permisos se comprueban en el servidor y la interfaz solo muestra lo que cada rol puede usar (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos-rbac)).
+Roles: **Administrador**, **Recepción**, **Técnico**, **Responsable técnico** y **Cliente**. La interfaz solo muestra a cada rol lo que puede usar, y las **reglas de seguridad de Firestore** (`firestore.rules`) lo vuelven a comprobar en cada lectura y escritura (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos)).
 
-## Publicación: web en GitHub Pages + API en un servidor
+## Puesta en marcha
 
-GitHub Pages solo sirve páginas estáticas, así que el sistema se publica en dos partes:
+Guía paso a paso en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). En resumen:
 
-| Parte | Dónde | Qué hace |
-|---|---|---|
-| Web (`apps/web`) | GitHub Pages, publicada sola en cada cambio de `main` | Interfaz del personal, portal del cliente, seguimiento y formulario de entrada |
-| API (`apps/api`) + PostgreSQL | Un servidor: Render (blueprint `render.yaml` incluido), Railway o un VPS con Docker | Datos, permisos, PDF, correos y tareas programadas |
+1. En la [consola de Firebase](https://console.firebase.google.com/), cree un proyecto con plan **Spark** (gratuito, sin tarjeta) y:
+   - active **Authentication → Correo electrónico/contraseña**;
+   - cree la base de datos **Firestore** (ubicación en Europa, por ejemplo `eur3`);
+   - añada `<usuario>.github.io` en **Authentication → Configuración → Dominios autorizados**;
+   - registre una **app web** y copie su configuración en [`apps/web/src/firebase-config.ts`](apps/web/src/firebase-config.ts).
+2. Publique las reglas de seguridad de Firestore: pegue [`firestore.rules`](firestore.rules) en **Firestore → Reglas** de la consola, o use la línea de comandos:
 
-Pasos resumidos (guía completa en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md)):
+   ```bash
+   npx firebase deploy --only firestore --project ID-DE-SU-PROYECTO
+   ```
 
-1. Despliegue la API: en Render, **New → Blueprint** con este repositorio. Indique `APP_URL=https://<usuario>.github.io/satgest` y el almacenamiento S3 para las fotos.
-2. En GitHub, **Settings → Pages → Source: GitHub Actions**.
-3. En **Settings → Secrets and variables → Actions → Variables**, cree `SATGEST_API_URL` con la dirección de la API (por ejemplo `https://satgest-api.onrender.com`).
-4. Ejecute el flujo **Publicar la web en GitHub Pages** (pestaña Actions) o haga un cambio en `main`.
+3. En GitHub, **Settings → Pages → Source: GitHub Actions**. Cada cambio en `main` publica la web.
+4. Abra la web: la primera vez muestra la **instalación inicial**, donde se crea la cuenta de administración.
 
-También puede publicarse todo junto en un solo servidor con Docker (siguiente apartado).
+## Cómo funciona sin servidor
+
+| Necesidad | Solución |
+|---|---|
+| Datos y permisos | Firestore + reglas de seguridad: cada persona solo puede leer y escribir lo que su rol permite, aunque intente saltarse la interfaz |
+| Cuentas y contraseñas | Firebase Authentication; Firebase envía los correos para elegir o restablecer la contraseña |
+| Lo que envían los clientes sin sesión o desde el portal (formulario web, mensajes, respuestas a presupuestos) | Se guarda en una bandeja de entrada validada por las reglas, y la registra la aplicación de cualquier persona de recepción, responsables o administración que la tenga abierta |
+| Tareas automáticas (caducar presupuestos, avisos de retraso, borrar códigos de acceso caducados) | Se ejecutan cada 3 horas como máximo mientras alguien de esos roles tiene la aplicación abierta (o con **Configuración → Integraciones → Ejecutar ahora**) |
+| Avisos a clientes por correo y WhatsApp | Se preparan con su plantilla en **Comunicaciones** y se envían con un clic desde el correo o WhatsApp del servicio técnico |
+| PDF, Excel y copias de seguridad | Se generan en el navegador |
+| Fotos y documentos | Se guardan en Firestore troceados; las fotos se reducen en el navegador (sin datos de ubicación) y cada archivo puede ocupar hasta 5 MB |
 
 ## Tecnología
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | React 19, Vite, Tailwind CSS 4, TanStack Query, Recharts |
-| Backend | Node.js 22, Express 5, TypeScript, Zod, API REST |
-| Datos | PostgreSQL 16, Prisma 7 |
-| Seguridad | Sesiones en base de datos (cookie `httpOnly` + CSRF, o token en cabecera con la web en otro dominio), Argon2id, AES-256-GCM |
-| Documentos | PDFKit (resguardos, presupuestos, informes, justificantes de entrega), códigos QR |
+| Interfaz | React 19, Vite, Tailwind CSS 4, TanStack Query, Recharts |
+| Datos y cuentas | Firebase Authentication, Cloud Firestore con reglas de seguridad |
+| Lógica | TypeScript en el navegador (`apps/web/src/backend`), validación con Zod |
+| Documentos | PDFKit (resguardos, presupuestos, informes, justificantes de entrega), códigos QR, ExcelJS |
+| Publicación | GitHub Pages con GitHub Actions |
 
 Estructura del repositorio:
 
 ```
-apps/api      API REST, tareas programadas, PDFs, integraciones (Prisma en apps/api/prisma)
-apps/web      Aplicación web (personal y portal del cliente)
-docker/       Script de arranque del contenedor
-docs/         Arquitectura, API, despliegue, integraciones, operación, seguridad y RGPD
-.github/      Publicación automática de la web en GitHub Pages
-render.yaml   Blueprint de Render para la API y la base de datos
+apps/web/src/backend    Lógica de la aplicación sobre Firestore (módulos, permisos, PDF, tareas)
+apps/web/src            Interfaz del personal, portal del cliente y páginas públicas
+apps/web/test           Pruebas contra los emuladores de Firebase
+firestore.rules         Reglas de seguridad de Firestore (control de acceso real)
+firebase.json           Configuración de Firebase CLI y de los emuladores
+docs/                   Arquitectura, despliegue, integraciones, operación, seguridad y RGPD
+.github/workflows/      Publicación en GitHub Pages y pruebas automáticas
 ```
 
-## Puesta en marcha con Docker (todo en un servidor)
+La versión anterior, con API Node.js y PostgreSQL en un servidor, se conserva en la rama `version-servidor`.
 
-Requisitos: Docker con Compose v2.
+## Desarrollo local
 
-1. Copie la configuración y complétela:
+Requisitos: Node.js 22 o superior y Java 25 o superior (para los emuladores de Firebase).
 
-   ```bash
-   cp .env.docker.example .env
-   ```
-
-   Rellene como mínimo:
-
-   - `POSTGRES_PASSWORD`;
-   - `DATA_ENCRYPTION_KEY` (genérela con `openssl rand -base64 32` y guárdela a salvo);
-   - `APP_URL`;
-   - los datos `SEED_*` de la empresa y del administrador.
-
-2. Construya y arranque:
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-   El contenedor aplica las migraciones, carga los datos iniciales la primera vez y sirve la aplicación en `http://localhost:8080` (puerto `HTTP_PORT`).
-
-3. Si no indicó `SEED_ADMIN_PASSWORD`, la contraseña inicial del administrador aparece en el registro, y se pide cambiarla en el primer acceso:
-
-   ```bash
-   docker compose logs app | grep -A2 "Usuario administrador"
-   ```
-
-En producción publique la aplicación tras un proxy inverso con HTTPS. Consulte [docs/OPERACION.md](docs/OPERACION.md) para HTTPS, actualizaciones, copias de seguridad y restauración.
-
-## Entorno de desarrollo
-
-Requisitos: Node.js 22 o superior y PostgreSQL 14 o superior (para las copias de seguridad, `pg_dump` de la misma versión mayor que el servidor).
-
-1. Cree la base de datos:
-
-   ```bash
-   sudo -u postgres psql -c "CREATE ROLE satgest LOGIN PASSWORD 'cambie_esta_clave' CREATEDB;"
-   ```
-
-   ```bash
-   sudo -u postgres createdb -O satgest satgest
-   ```
-
-2. Instale las dependencias:
+1. Instale las dependencias:
 
    ```bash
    npm install
    ```
 
-3. Configure la API copiando `apps/api/.env.example` a `apps/api/.env`. Rellene `DATABASE_URL` y `DATA_ENCRYPTION_KEY` (`openssl rand -base64 32`), y opcionalmente `SEED_ADMIN_PASSWORD`:
+2. Arranque los emuladores de Firebase y la web conectada a ellos:
 
    ```bash
-   cp apps/api/.env.example apps/api/.env
+   npm run dev:local
    ```
 
-4. Cree las tablas y los datos iniciales: empresa, tipos de IVA, categorías de equipos, plantillas de mensajes y administrador. Sin `SEED_ADMIN_PASSWORD`, la contraseña se muestra en consola.
-
-   ```bash
-   npm run db:deploy
-   ```
-
-   ```bash
-   npm run db:seed
-   ```
-
-5. Arranque la API (puerto 4000) y la web (puerto 5173, con proxy de `/api`):
-
-   ```bash
-   npm run dev
-   ```
-
-Abra `http://localhost:5173`. El administrador por defecto es `admin@satgest.local` (configurable con `SEED_ADMIN_EMAIL`).
+3. Abra `http://localhost:5173` y complete la instalación inicial. Los datos solo existen mientras los emuladores están en marcha.
 
 ### Scripts
 
 | Comando | Qué hace |
 |---|---|
-| `npm run dev` | API con recarga automática y web con Vite |
-| `npm run build` | Genera el cliente Prisma, compila la API (`apps/api/dist`) y la web (`apps/web/dist`) |
-| `npm start` | Arranca la API compilada; con `SERVE_WEB=true` sirve también la web |
-| `npm run db:migrate` | Crea una migración nueva a partir de cambios en `schema.prisma` (solo desarrollo) |
-| `npm run db:deploy` | Aplica las migraciones pendientes (producción) |
-| `npm run db:seed` | Datos iniciales; es idempotente y no sobrescribe datos existentes |
-| `npm run typecheck` | Comprobación de tipos de la API y de la web |
-| `npm test` | Pruebas de integración de la API |
+| `npm run dev:local` | Emuladores de Firebase (Authentication y Firestore) y la web conectada a ellos |
+| `npm run dev` | La web conectada al proyecto de Firebase de `firebase-config.ts` |
+| `npm run build` | Compila la web en `apps/web/dist` |
+| `npm test` | Arranca los emuladores y ejecuta las pruebas |
+| `npm run typecheck` | Comprobación de tipos |
+| `npm run deploy:rules` | Publica las reglas e índices de Firestore (requiere `firebase login`) |
 
 ## Pruebas
 
-Las pruebas (Vitest + Supertest, en `apps/api/tests`) usan una base de datos real dedicada. Su nombre debe contener `test`: el arranque de las pruebas se niega a usar otra base.
+`npm test` arranca los emuladores de Firebase con las reglas reales y ejecuta las pruebas de `apps/web/test`. También se ejecutan en GitHub Actions en cada cambio. Cubren:
 
-1. Cree la base de pruebas:
-
-   ```bash
-   sudo -u postgres createdb -O satgest satgest_test
-   ```
-
-2. Ejecute las pruebas. Por defecto usan la base de `DATABASE_URL` (`apps/api/.env`) con el sufijo `_test`; puede indicar otra con `TEST_DATABASE_URL`.
-
-   ```bash
-   npm test
-   ```
-
-Las pruebas aplican las migraciones y el seed sin borrar datos, y cubren:
-
-- autenticación, bloqueo por intentos y permisos por rol;
-- numeración de tickets y la máquina de estados (control de calidad, entrega);
-- cifrado, revelado auditado y borrado de códigos de acceso;
-- totales de presupuestos, la propuesta a partir de la reparación y su aceptación pública;
-- la entrada pública de tickets: creación del ticket, reutilización segura de la ficha del cliente, consentimiento, campo trampa y enlaces desactivados o caducados;
-- la web en otro dominio: CORS y sesión por token;
-- aislamiento entre clientes en el portal;
-- plantillas de mensajes, conciliación de copias, tareas programadas y anonimización RGPD;
-- que no queden rutas de facturación, inventario ni agenda.
+- instalación inicial (solo una vez), inicio de sesión y expulsión al cerrar las sesiones de un usuario;
+- que el personal no administrador no pueda gestionar usuarios ni configuración, ni escribiendo directamente en Firestore;
+- numeración correlativa de tickets, que nadie pueda saltarse números, y el flujo completo con control de calidad, entrega firmada y garantía;
+- el código de acceso: solo lo lee el técnico asignado (o recepción y responsables), nunca otro técnico;
+- que un técnico no pueda saltarse el control de calidad ni enviar presupuestos escribiendo directamente en la base de datos;
+- los documentos PDF;
+- la consulta pública sin datos internos, los mensajes del cliente y la aceptación de presupuestos (una sola respuesta);
+- la caducidad automática de presupuestos;
+- el formulario web: creación de cliente, equipo y ticket, borrado de los datos personales de la solicitud y enlaces desactivados;
+- el portal: cada cliente solo ve lo suyo, responde presupuestos y cambia sus preferencias;
+- la auditoría de solo añadir, las comunicaciones pendientes de envío y la copia de seguridad sin códigos de acceso.
 
 ## Documentación
 
+- [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md): proyecto de Firebase, reglas, GitHub Pages y primera instalación.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): arquitectura, modelo de datos, estados, roles y permisos.
-- [docs/API.md](docs/API.md): convenciones de la API REST y lista de endpoints.
-- [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md): web en GitHub Pages y API en Render, Railway o un VPS.
-- [docs/INTEGRACIONES.md](docs/INTEGRACIONES.md): correo (SMTP), WhatsApp Business, almacenamiento S3 y plantillas de mensajes.
-- [docs/OPERACION.md](docs/OPERACION.md): despliegue, HTTPS, actualizaciones, copias de seguridad y restauración, tareas programadas, registros.
+- [docs/INTEGRACIONES.md](docs/INTEGRACIONES.md): correos de Firebase, avisos por correo y WhatsApp, plantillas de mensajes.
+- [docs/OPERACION.md](docs/OPERACION.md): uso diario, tareas automáticas, copias de seguridad, límites del plan gratuito.
 - [docs/SEGURIDAD_RGPD.md](docs/SEGURIDAD_RGPD.md): medidas de seguridad y de protección de datos.

@@ -6,32 +6,40 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Publicación estática (GitHub Pages) con la API en otro servidor:
- * - VITE_API_URL: dirección de la API (https://satgest-api.ejemplo.org). Vacía = misma web.
- * - VITE_BASE: ruta donde se sirve la web (/satgest/ en https://usuario.github.io/satgest/).
+ * Aplicación estática (GitHub Pages) que trabaja directamente con Firebase (Authentication y
+ * Firestore). No hay servidor propio.
  *
- * El plugin añade una política de seguridad de contenidos (la sesión se guarda en el navegador,
- * así que solo se permite ejecutar los scripts propios) y crea 404.html para que GitHub Pages
- * devuelva la aplicación en cualquier ruta (/tickets/123, /entrada/…).
+ * - VITE_BASE: ruta donde se sirve la web (/satgest/ en https://usuario.github.io/satgest/).
+ * - `vite --mode emulator` usa los emuladores locales de Firebase (apps/web/.env.emulator).
+ *
+ * El plugin añade una política de seguridad de contenidos (solo se ejecutan los scripts propios y
+ * solo se conecta con Firebase) y crea 404.html para que GitHub Pages devuelva la aplicación en
+ * cualquier ruta (/tickets/123, /entrada/…).
  */
-function staticHosting(apiUrl: string): Plugin {
-  const apiOrigin = apiUrl ? new URL(apiUrl).origin : '';
+function staticHosting(emulator: boolean): Plugin {
+  const firebase = [
+    'https://firestore.googleapis.com',
+    'https://identitytoolkit.googleapis.com',
+    'https://securetoken.googleapis.com',
+    ...(emulator ? ['http://127.0.0.1:9099', 'http://127.0.0.1:8085', 'http://localhost:9099', 'http://localhost:8085'] : []),
+  ].join(' ');
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${apiOrigin}`.trim(),
-    `connect-src 'self' ${apiOrigin}`.trim(),
+    "img-src 'self' data: blob:",
+    `connect-src 'self' ${firebase}`,
     "font-src 'self' data:",
     "object-src 'self' blob:",
-    "frame-src 'self' blob:",
+    "frame-src 'self' blob: https://*.firebaseapp.com",
+    "worker-src 'self' blob:",
     "base-uri 'self'",
     "form-action 'self'",
   ].join('; ');
   return {
     name: 'satgest-static-hosting',
     apply: 'build',
-    transformIndexHtml: (html) => (apiOrigin ? html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`) : html),
+    transformIndexHtml: (html) => html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`),
     writeBundle(opts) {
       const dir = opts.dir ?? 'dist';
       copyFileSync(path.join(dir, 'index.html'), path.join(dir, '404.html'));
@@ -39,20 +47,28 @@ function staticHosting(apiUrl: string): Plugin {
   };
 }
 
-// En desarrollo, /api se redirige al backend (apps/api). En producción, el backend puede servir
-// este build (SERVE_WEB=true), colocarse ambos tras un proxy inverso o publicarse la web aparte.
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
   const base = env.VITE_BASE ? `/${env.VITE_BASE.replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/$/, '/') : '/';
   return {
     base,
-    plugins: [react(), tailwindcss(), staticHosting((env.VITE_API_URL ?? '').trim())],
+    plugins: [react(), tailwindcss(), staticHosting(env.VITE_FIREBASE_EMULATOR === 'true')],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-    server: {
-      port: 5173,
-      proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:4000', changeOrigin: false } },
+    server: { port: 5173 },
+    preview: { port: 5173 },
+    build: {
+      outDir: 'dist',
+      sourcemap: false,
+      chunkSizeWarningLimit: 1600,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';
+            if (id.includes('node_modules/pdfkit') || id.includes('node_modules/fontkit') || id.includes('node_modules/qrcode')) return 'pdf';
+            if (id.includes('node_modules/exceljs')) return 'excel';
+          },
+        },
+      },
     },
-    preview: { port: 5173, proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:4000' } } },
-    build: { outDir: 'dist', sourcemap: false, chunkSizeWarningLimit: 1200 },
   };
 });

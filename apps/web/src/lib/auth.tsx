@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, onUnauthorized, setCsrfToken, setSessionToken } from './api';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, ApiError, onDataChange, onUnauthorized } from './api';
 import type { Role } from './labels';
 
 export interface SessionUser {
@@ -14,6 +14,8 @@ export interface SessionUser {
   departmentId: string | null;
   clientId: string | null;
   mustChangePassword: boolean;
+  /** Clientes: ha aceptado la información de privacidad del portal. */
+  privacyAccepted: boolean;
   permissions: string[];
 }
 
@@ -24,27 +26,28 @@ interface AuthState {
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   setUser: (u: SessionUser) => void;
-  /** true si el usuario tiene alguno de los permisos indicados (la API lo vuelve a comprobar). */
+  /** true si el usuario tiene alguno de los permisos indicados (las reglas de Firestore lo vuelven a comprobar). */
   can: (...perms: string[]) => boolean;
   isStaff: boolean;
 }
 
 const AuthCtx = createContext<AuthState | null>(null);
 
+/** Consultas que se refrescan cuando otros usuarios cambian datos (leen de índices en memoria). */
+const LIVE_KEYS = new Set(['tickets', 'workshop', 'dashboard', 'devices', 'clients', 'quotes', 'warranties', 'search', 'notifications', 'messages', 'timer', 'board', 'communications', 'outbox']);
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const qc = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const r = await api.get<{ user: SessionUser; csrfToken: string }>('/auth/me', undefined, { silent401: true });
-      setCsrfToken(r.csrfToken);
+      const r = await api.get<{ user: SessionUser }>('/auth/me', undefined, { silent401: true });
       setUser(r.user);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 401) console.error(e);
-      setCsrfToken(null);
-      if (e instanceof ApiError && e.status === 401) setSessionToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -52,26 +55,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   useEffect(() => {
     const off = onUnauthorized(() => {
-      setCsrfToken(null);
-      setSessionToken(null);
       setUser(null);
       qc.clear();
     });
     return () => {
       off();
     };
-  }, [qc],
-  );
+  }, [qc]);
+
+  // Cambios hechos por otros usuarios: se refrescan las listas visibles (sin lecturas extra).
+  useEffect(() => {
+    if (!user) return;
+    const off = onDataChange((what) => {
+      if (what === 'profile') return;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        void qc.invalidateQueries({ predicate: (q) => LIVE_KEYS.has(String(q.queryKey[0])) });
+      }, 800);
+    });
+    return () => {
+      off();
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [qc, user]);
 
   const login = async (email: string, password: string) => {
-    const r = await api.post<{ user: SessionUser; csrfToken: string; token?: string }>('/auth/login', { email, password });
-    setSessionToken(r.token);
-    setCsrfToken(r.csrfToken);
+    const r = await api.post<{ user: SessionUser }>('/auth/login', { email, password });
     qc.clear();
     setUser(r.user);
     return r.user;
@@ -81,8 +95,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.post('/auth/logout');
     } finally {
-      setCsrfToken(null);
-      setSessionToken(null);
       setUser(null);
       qc.clear();
     }
