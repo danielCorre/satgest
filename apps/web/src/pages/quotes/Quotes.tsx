@@ -8,7 +8,7 @@ import { LinesEditor, previewTotals, toDraft, toPayload, TotalsBox, type LineDra
 import { Alert, Badge, Button, Card, Checkbox, DataTable, DefinitionList, ErrorState, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, Textarea } from '@/components/ui';
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { fmtDate, fmtDateTime, fmtMoney, toInputDate } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtMoney, fmtQty, toInputDate } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
 import { DECISION_CHANNEL, INVOICE_STATUS, INVOICE_STATUS_TONE, LINE_TYPE, QUOTE_EVENT, QUOTE_STATUS, QUOTE_STATUS_TONE, options } from '@/lib/labels';
 import { useSettings } from '@/lib/queries';
@@ -504,7 +504,7 @@ function ReadOnlyLines({ lines }: { lines: QuoteDetail['lines'] }) {
       columns={[
         { header: 'Tipo', cell: (l) => <span className="text-xs text-slate-500">{LINE_TYPE[l.type]}</span> },
         { header: 'Concepto', cell: (l) => <>{l.description}{l.product && <span className="ml-1 font-mono text-xs text-slate-400">{l.product.code}</span>}</> },
-        { header: 'Cant.', align: 'right', cell: (l) => l.quantity },
+        { header: 'Cant.', align: 'right', cell: (l) => fmtQty(l.quantity) },
         { header: 'Precio', align: 'right', cell: (l) => fmtMoney(l.unitPrice) },
         { header: 'Dto.', align: 'right', cell: (l) => (l.discountPct ? `${l.discountPct} %` : '') },
         { header: 'IVA', align: 'right', cell: (l) => `${l.taxRate} %` },

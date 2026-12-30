@@ -8,7 +8,7 @@ import { LinesEditor, previewTotals, toDraft, toPayload, TotalsBox, type LineDra
 import { Alert, Badge, Button, Card, Checkbox, DataTable, DefinitionList, ErrorState, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, StatCard, Textarea } from '@/components/ui';
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { fmtDate, fmtDateTime, fmtMoney, isOverdue, toInputDate } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtMoney, fmtQty, isOverdue, toInputDate } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
 import { INVOICE_STATUS, INVOICE_STATUS_TONE, INVOICE_TYPE, LINE_TYPE, PAYMENT_METHOD, PAYMENT_STATUS, PAYMENT_STATUS_TONE, VERIFACTU_STATUS, options } from '@/lib/labels';
 import { useSettings } from '@/lib/queries';
@@ -405,7 +405,7 @@ export function InvoiceDetailPage() {
                 columns={[
                   { header: 'Tipo', cell: (l) => <span className="text-xs text-slate-500">{LINE_TYPE[l.type]}</span> },
                   { header: 'Concepto', cell: (l) => l.description },
-                  { header: 'Cant.', align: 'right', cell: (l) => l.quantity },
+                  { header: 'Cant.', align: 'right', cell: (l) => fmtQty(l.quantity) },
                   { header: 'Precio', align: 'right', cell: (l) => fmtMoney(l.unitPrice) },
                   { header: 'Dto.', align: 'right', cell: (l) => (l.discountPct ? `${l.discountPct} %` : '') },
                   { header: 'IVA', align: 'right', cell: (l) => `${l.taxRate} %` },
