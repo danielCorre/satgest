@@ -1,0 +1,43 @@
+# SATGest con Docker Compose: PostgreSQL 16 + aplicación (API y web en un solo servicio).
+#   1. cp .env.docker.example .env   y complete los valores (como mínimo POSTGRES_PASSWORD y DATA_ENCRYPTION_KEY)
+#   2. docker compose up -d --build
+#   3. Abra http://localhost:8080 (o la URL indicada en APP_URL)
+# En producción publique la aplicación tras un proxy inverso con HTTPS (vea docs/OPERACION.md).
+name: satgest
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: satgest
+      POSTGRES_USER: satgest
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U satgest -d satgest"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: satgest:latest
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://satgest:${POSTGRES_PASSWORD}@db:5432/satgest
+      APP_URL: ${APP_URL:-http://localhost:8080}
+    ports:
+      - "${HTTP_PORT:-8080}:4000"
+    volumes:
+      - appdata:/data
+
+volumes:
+  pgdata:
+  appdata:

@@ -1,0 +1,1163 @@
+// SATGest — Modelo de datos
+// Ver docs/ARQUITECTURA.md para el diagrama entidad-relación.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enumeraciones ─────────────────────────────
+
+enum Role {
+  ADMIN
+  RECEPCION
+  TECNICO
+  RESPONSABLE_TECNICO
+  CLIENTE
+}
+
+enum ClientType {
+  PARTICULAR
+  EMPRESA
+}
+
+enum ContactChannel {
+  EMAIL
+  WHATSAPP
+  AMBOS
+  NINGUNO
+}
+
+enum TicketStatus {
+  RECIBIDO
+  PENDIENTE_DIAGNOSTICO
+  EN_DIAGNOSTICO
+  PENDIENTE_PRESUPUESTO
+  PRESUPUESTO_ENVIADO
+  PENDIENTE_APROBACION
+  PRESUPUESTO_APROBADO
+  PENDIENTE_REPUESTOS
+  EN_REPARACION
+  EN_PRUEBAS
+  REPARADO
+  PENDIENTE_RECOGIDA
+  ENTREGADO
+  NO_REPARABLE
+  CANCELADO
+}
+
+enum TicketPriority {
+  BAJA
+  NORMAL
+  ALTA
+  CRITICA
+}
+
+enum IncidentType {
+  HARDWARE
+  SOFTWARE
+  MANTENIMIENTO
+  RECUPERACION_DATOS
+  INSTALACION_CONFIGURACION
+  ELECTRONICA
+  REDES
+  GARANTIA
+  OTRO
+}
+
+enum TicketOutcome {
+  REPARADO
+  NO_REPARABLE
+  PRESUPUESTO_RECHAZADO
+  CANCELADO
+}
+
+enum AccessCodeType {
+  PIN
+  CONTRASENA
+  PATRON
+  OTRO
+}
+
+enum ActivityType {
+  NOTA
+  COMENTARIO_TECNICO
+  DIAGNOSTICO
+  PRUEBA
+  SOLUCION
+  CAMBIO_ESTADO
+  ASIGNACION
+  FOTO
+  MATERIAL
+  TIEMPO
+  REPUESTO
+  PRESUPUESTO
+  FACTURA
+  MENSAJE
+  ENTREGA
+  CONTROL_CALIDAD
+  GARANTIA
+  SISTEMA
+}
+
+enum AttachmentKind {
+  FOTO_RECEPCION
+  FOTO_SALIDA
+  FOTO_TECNICA
+  FOTO_EQUIPO
+  DOCUMENTO
+  FIRMA_RECEPCION
+  FIRMA_ENTREGA
+  LOGO
+}
+
+enum QuoteStatus {
+  BORRADOR
+  ENVIADO
+  PENDIENTE_APROBACION
+  APROBADO
+  RECHAZADO
+  CADUCADO
+}
+
+enum LineType {
+  MANO_OBRA
+  REPUESTO
+  MATERIAL
+  DESPLAZAMIENTO
+  SERVICIO
+  OTRO
+}
+
+enum QuoteEventType {
+  CREADO
+  MODIFICADO
+  ENVIADO
+  VISUALIZADO
+  APROBADO
+  RECHAZADO
+  CADUCADO
+  REABIERTO
+  PDF_DESCARGADO
+}
+
+enum DecisionChannel {
+  PORTAL
+  ENLACE_PUBLICO
+  PRESENCIAL
+  TELEFONO
+  EMAIL
+}
+
+enum PartRequestStatus {
+  SOLICITADO
+  PEDIDO
+  RECIBIDO
+  CANCELADO
+}
+
+enum StockMovementType {
+  ENTRADA
+  SALIDA
+  AJUSTE
+  CONSUMO_TICKET
+  DEVOLUCION_TICKET
+}
+
+enum SerialStatus {
+  EN_STOCK
+  USADO
+  BAJA
+}
+
+enum InvoiceType {
+  ORDINARIA
+  SIMPLIFICADA
+  RECTIFICATIVA
+}
+
+enum InvoiceStatus {
+  BORRADOR
+  EMITIDA
+  ANULADA
+}
+
+enum PaymentStatus {
+  PENDIENTE
+  PARCIAL
+  PAGADA
+}
+
+enum PaymentMethod {
+  EFECTIVO
+  TARJETA
+  TRANSFERENCIA
+  BIZUM
+  DOMICILIACION
+  OTRO
+}
+
+enum VerifactuStatus {
+  NO_APLICA
+  PENDIENTE
+  ENVIADO
+  ACEPTADO
+  RECHAZADO
+}
+
+enum NotificationEvent {
+  EQUIPO_REGISTRADO
+  TICKET_ABIERTO
+  DIAGNOSTICO_COMPLETADO
+  PRESUPUESTO_ENVIADO
+  PRESUPUESTO_APROBADO
+  REPARACION_RETRASADA
+  REPARACION_TERMINADA
+  LISTO_PARA_RECOGER
+  EQUIPO_ENTREGADO
+  FACTURA_EMITIDA
+  MENSAJE_SAT
+  ACCESO_PORTAL
+  RESTABLECER_CONTRASENA
+}
+
+enum MessageChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum MessageStatus {
+  PENDIENTE
+  ENVIADO
+  ERROR
+  NO_CONFIGURADO
+}
+
+enum AppointmentType {
+  RECEPCION
+  VISITA_DOMICILIO
+  ENTREGA
+  REVISION
+  REUNION
+  OTRO
+}
+
+enum AppointmentStatus {
+  PROGRAMADA
+  CONFIRMADA
+  COMPLETADA
+  CANCELADA
+  NO_PRESENTADO
+}
+
+enum WarrantyStatus {
+  ACTIVA
+  ANULADA
+}
+
+enum TokenPurpose {
+  ACTIVACION
+  RESTABLECER
+}
+
+enum BackupStatus {
+  EN_CURSO
+  COMPLETADA
+  ERROR
+}
+
+// ───────────────────────────── Configuración y organización ─────────────────────────────
+
+model CompanySettings {
+  id                      Int      @id @default(1)
+  name                    String
+  legalName               String
+  taxId                   String
+  address                 String?
+  postalCode              String?
+  city                    String?
+  province                String?
+  country                 String   @default("España")
+  phone                   String?
+  email                   String?
+  website                 String?
+  iban                    String?
+  logoFileId              String?
+  defaultTaxRate          Decimal  @default(21) @db.Decimal(5, 2)
+  hourlyRate              Decimal  @default(35) @db.Decimal(10, 2)
+  quoteValidityDays       Int      @default(30)
+  warrantyDays            Int      @default(90)
+  paymentTermsDays        Int      @default(30)
+  defaultRepairDays       Int      @default(7)
+  invoiceSeries           String   @default("F")
+  simplifiedSeries        String   @default("T")
+  rectificativeSeries     String   @default("R")
+  verifactuEnabled        Boolean  @default(false)
+  accessCodeRetentionDays Int      @default(7)
+  requireQualityControl   Boolean  @default(true)
+  labelWidthMm            Int      @default(89)
+  labelHeightMm           Int      @default(36)
+  receptionConditions     String   @db.Text
+  quoteConditions         String   @db.Text
+  deliveryConditions      String   @db.Text
+  invoiceFooter           String?  @db.Text
+  privacyNotice           String   @db.Text
+  notifyByEmail           Boolean  @default(true)
+  notifyByWhatsapp        Boolean  @default(false)
+  backupAutoEnabled       Boolean  @default(false)
+  backupHour              Int      @default(2)
+  backupRetention         Int      @default(14)
+  updatedAt               DateTime @updatedAt
+}
+
+model Branch {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  name         String
+  address      String?
+  city         String?
+  phone        String?
+  email        String?
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  users        User[]
+  clients      Client[]
+  tickets      Ticket[]
+  appointments Appointment[]
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  users       User[]
+  tickets     Ticket[]
+}
+
+model TaxRate {
+  id        String  @id @default(cuid())
+  name      String
+  rate      Decimal @db.Decimal(5, 2)
+  isDefault Boolean @default(false)
+  active    Boolean @default(true)
+
+  @@unique([rate])
+}
+
+model DeviceCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  devices   Device[]
+}
+
+model Counter {
+  key   String @id
+  value Int
+}
+
+// ───────────────────────────── Usuarios, sesiones y auditoría ─────────────────────────────
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  name               String
+  phone              String?
+  passwordHash       String?
+  role               Role
+  active             Boolean   @default(true)
+  branchId           String?
+  branch             Branch?   @relation(fields: [branchId], references: [id])
+  departmentId       String?
+  department         Department? @relation(fields: [departmentId], references: [id])
+  clientId           String?
+  client             Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  hourlyRate         Decimal?  @db.Decimal(10, 2)
+  color              String?
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  passwordChangedAt  DateTime?
+  mustChangePassword Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions          Session[]
+  tokens            UserToken[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  assignedTickets   Ticket[]              @relation("TicketAssignedTech")
+  createdTickets    Ticket[]              @relation("TicketCreatedBy")
+  deliveredTickets  Ticket[]              @relation("TicketDeliveredBy")
+  qcTickets         Ticket[]              @relation("TicketQcBy")
+  statusChanges     TicketStatusHistory[]
+  activities        TicketActivity[]
+  tests             TicketTest[]
+  timeEntries       TimeEntry[]
+  materials         TicketMaterial[]
+  partRequests      PartRequest[]
+  attachments       Attachment[]
+  ticketMessages    TicketMessage[]
+  quotesCreated     Quote[]
+  quoteEvents       QuoteEvent[]
+  invoicesCreated   Invoice[]             @relation("InvoiceCreatedBy")
+  invoicesIssued    Invoice[]             @relation("InvoiceIssuedBy")
+  payments          Payment[]
+  stockMovements    StockMovement[]
+  appointments      Appointment[]         @relation("AppointmentTechnician")
+  appointmentsMade  Appointment[]         @relation("AppointmentCreatedBy")
+  technicalReports  TechnicalReport[]
+  backups           Backup[]
+
+  @@index([role])
+  @@index([clientId])
+}
+
+model Session {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  csrfToken      String
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+  lastActivityAt DateTime  @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model UserToken {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String       @unique
+  purpose   TokenPurpose
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userLabel String?
+  action    String
+  entity    String
+  entityId  String?
+  summary   String?
+  changes   Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+// ───────────────────────────── Clientes y dispositivos ─────────────────────────────
+
+model Client {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  type             ClientType     @default(PARTICULAR)
+  name             String
+  tradeName        String?
+  taxId            String?
+  email            String?
+  phone            String?
+  phone2           String?
+  address          String?
+  postalCode       String?
+  city             String?
+  province         String?
+  country          String         @default("España")
+  contactPerson    String?
+  notes            String?        @db.Text
+  preferredChannel ContactChannel @default(EMAIL)
+  privacyAcceptedAt DateTime?
+  marketingConsent Boolean        @default(false)
+  branchId         String?
+  branch           Branch?        @relation(fields: [branchId], references: [id])
+  active           Boolean        @default(true)
+  anonymizedAt     DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  devices          Device[]
+  tickets          Ticket[]
+  quotes           Quote[]
+  invoices         Invoice[]
+  users            User[]
+  appointments     Appointment[]
+  warranties       Warranty[]
+  outboundMessages OutboundMessage[]
+
+  @@index([name])
+  @@index([taxId])
+  @@index([phone])
+  @@index([email])
+}
+
+model Device {
+  id                String         @id @default(cuid())
+  clientId          String
+  client            Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  categoryId        String
+  category          DeviceCategory @relation(fields: [categoryId], references: [id])
+  brand             String
+  model             String
+  serialNumber      String?
+  inventoryNumber   String?
+  purchaseDate      DateTime?      @db.Date
+  physicalCondition String?
+  accessories       String?
+  description       String?        @db.Text
+  notes             String?        @db.Text
+  active            Boolean        @default(true)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  tickets     Ticket[]
+  attachments Attachment[]
+  warranties  Warranty[]
+
+  @@index([clientId])
+  @@index([serialNumber])
+  @@index([inventoryNumber])
+}
+
+// ───────────────────────────── Tickets / órdenes de reparación ─────────────────────────────
+
+model Ticket {
+  id                  String         @id @default(cuid())
+  number              String         @unique
+  branchId            String?
+  branch              Branch?        @relation(fields: [branchId], references: [id])
+  departmentId        String?
+  department          Department?    @relation(fields: [departmentId], references: [id])
+  clientId            String
+  client              Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  deviceId            String
+  device              Device         @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  assignedTechId      String?
+  assignedTech        User?          @relation("TicketAssignedTech", fields: [assignedTechId], references: [id])
+  createdById         String
+  createdBy           User           @relation("TicketCreatedBy", fields: [createdById], references: [id])
+  receivedAt          DateTime       @default(now())
+  incidentType        IncidentType   @default(HARDWARE)
+  priority            TicketPriority @default(NORMAL)
+  status              TicketStatus   @default(RECIBIDO)
+  problemDescription  String         @db.Text
+  initialDiagnosis    String?        @db.Text
+  accessoriesReceived String?
+  conservationState   String?
+  accessCodeType      AccessCodeType?
+  accessCodeEnc       String?
+  accessCodeRemovedAt DateTime?
+  internalNotes       String?        @db.Text
+  publicNotes         String?        @db.Text
+  estimatedDate       DateTime?
+  authorizedAmount    Decimal?       @db.Decimal(10, 2)
+  dataBackupRequested Boolean        @default(false)
+  trackingCode        String
+  outcome             TicketOutcome?
+  isWarranty          Boolean        @default(false)
+  parentTicketId      String?
+  parentTicket        Ticket?        @relation("TicketParent", fields: [parentTicketId], references: [id])
+  childTickets        Ticket[]       @relation("TicketParent")
+  warrantyClaimId     String?
+  warrantyClaim       Warranty?      @relation("WarrantyClaims", fields: [warrantyClaimId], references: [id])
+  acceptedAt          DateTime?
+  diagnosedAt         DateTime?
+  repairedAt          DateTime?
+  closedAt            DateTime?
+  deliveredAt         DateTime?
+  deliveredById       String?
+  deliveredBy         User?          @relation("TicketDeliveredBy", fields: [deliveredById], references: [id])
+  deliveredToName     String?
+  deliveredToDocument String?
+  deliveryNotes       String?        @db.Text
+  qcById              String?
+  qcBy                User?          @relation("TicketQcBy", fields: [qcById], references: [id])
+  qcAt                DateTime?
+  qcNotes             String?        @db.Text
+  overdueNotifiedAt   DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  statusHistory    TicketStatusHistory[]
+  activities       TicketActivity[]
+  technicalReport  TechnicalReport?
+  tests            TicketTest[]
+  timeEntries      TimeEntry[]
+  materials        TicketMaterial[]
+  partRequests     PartRequest[]
+  attachments      Attachment[]
+  messages         TicketMessage[]
+  quotes           Quote[]
+  invoices         Invoice[]
+  warranty         Warranty?         @relation("WarrantyOrigin")
+  stockMovements   StockMovement[]
+  outboundMessages OutboundMessage[]
+  appointments     Appointment[]
+
+  @@index([status])
+  @@index([clientId])
+  @@index([deviceId])
+  @@index([assignedTechId])
+  @@index([receivedAt])
+  @@index([branchId])
+}
+
+model TicketStatusHistory {
+  id         String        @id @default(cuid())
+  ticketId   String
+  ticket     Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromStatus TicketStatus?
+  toStatus   TicketStatus
+  userId     String?
+  user       User?         @relation(fields: [userId], references: [id])
+  comment    String?       @db.Text
+  createdAt  DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+model TicketActivity {
+  id        String       @id @default(cuid())
+  ticketId  String
+  ticket    Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?        @relation(fields: [userId], references: [id])
+  type      ActivityType
+  content   String       @db.Text
+  isPublic  Boolean      @default(false)
+  meta      Json?
+  createdAt DateTime     @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+model TechnicalReport {
+  id                 String   @id @default(cuid())
+  ticketId           String   @unique
+  ticket             Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  detectedProblem    String?  @db.Text
+  cause              String?  @db.Text
+  diagnosis          String?  @db.Text
+  solution           String?  @db.Text
+  replacedComponents String?  @db.Text
+  testsSummary       String?  @db.Text
+  finalResult        String?  @db.Text
+  recommendations    String?  @db.Text
+  updatedById        String?
+  updatedBy          User?    @relation(fields: [updatedById], references: [id])
+  updatedAt          DateTime @updatedAt
+}
+
+model TicketTest {
+  id          String   @id @default(cuid())
+  ticketId    String
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  description String
+  passed      Boolean
+  notes       String?  @db.Text
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model TimeEntry {
+  id          String    @id @default(cuid())
+  ticketId    String
+  ticket      Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  startedAt   DateTime
+  endedAt     DateTime?
+  minutes     Int       @default(0)
+  description String?
+  billable    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  @@index([ticketId])
+  @@index([userId, endedAt])
+}
+
+model TicketMaterial {
+  id           String         @id @default(cuid())
+  ticketId     String
+  ticket       Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      Product?       @relation(fields: [productId], references: [id])
+  serialId     String?        @unique
+  serial       ProductSerial? @relation(fields: [serialId], references: [id])
+  description  String
+  quantity     Int
+  unitCost     Decimal        @default(0) @db.Decimal(10, 2)
+  unitPrice    Decimal        @default(0) @db.Decimal(10, 2)
+  addedById    String
+  addedBy      User           @relation(fields: [addedById], references: [id])
+  createdAt    DateTime       @default(now())
+
+  @@index([ticketId])
+  @@index([productId])
+}
+
+model PartRequest {
+  id            String            @id @default(cuid())
+  ticketId      String
+  ticket        Ticket            @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  productId     String?
+  product       Product?          @relation(fields: [productId], references: [id])
+  supplierId    String?
+  supplier      Supplier?         @relation(fields: [supplierId], references: [id])
+  description   String
+  quantity      Int               @default(1)
+  status        PartRequestStatus @default(SOLICITADO)
+  notes         String?           @db.Text
+  expectedAt    DateTime?
+  requestedById String
+  requestedBy   User              @relation(fields: [requestedById], references: [id])
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([status])
+  @@index([ticketId])
+}
+
+model Attachment {
+  id           String         @id @default(cuid())
+  kind         AttachmentKind
+  ticketId     String?
+  ticket       Ticket?        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  deviceId     String?
+  device       Device?        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  filename     String
+  storageKey   String         @unique
+  mimeType     String
+  size         Int
+  sha256       String
+  caption      String?
+  isPublic     Boolean        @default(false)
+  uploadedById String?
+  uploadedBy   User?          @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime       @default(now())
+
+  @@index([ticketId])
+  @@index([deviceId])
+}
+
+model TicketMessage {
+  id         String    @id @default(cuid())
+  ticketId   String
+  ticket     Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     User?     @relation(fields: [authorId], references: [id])
+  fromClient Boolean
+  body       String    @db.Text
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+// ───────────────────────────── Presupuestos ─────────────────────────────
+
+model Quote {
+  id                String           @id @default(cuid())
+  number            String           @unique
+  clientId          String
+  client            Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  ticketId          String?
+  ticket            Ticket?          @relation(fields: [ticketId], references: [id])
+  status            QuoteStatus      @default(BORRADOR)
+  issueDate         DateTime         @default(now())
+  validUntil        DateTime
+  globalDiscountPct Decimal          @default(0) @db.Decimal(5, 2)
+  subtotal          Decimal          @default(0) @db.Decimal(12, 2)
+  discountTotal     Decimal          @default(0) @db.Decimal(12, 2)
+  taxBase           Decimal          @default(0) @db.Decimal(12, 2)
+  taxTotal          Decimal          @default(0) @db.Decimal(12, 2)
+  total             Decimal          @default(0) @db.Decimal(12, 2)
+  notes             String?          @db.Text
+  conditions        String?          @db.Text
+  createdById       String
+  createdBy         User             @relation(fields: [createdById], references: [id])
+  sentAt            DateTime?
+  viewedAt          DateTime?
+  decidedAt         DateTime?
+  decisionChannel   DecisionChannel?
+  decisionName      String?
+  decisionComment   String?          @db.Text
+  decisionIp        String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  lines    QuoteLine[]
+  events   QuoteEvent[]
+  invoices Invoice[]
+
+  @@index([status])
+  @@index([clientId])
+  @@index([ticketId])
+}
+
+model QuoteLine {
+  id          String   @id @default(cuid())
+  quoteId     String
+  quote       Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  position    Int
+  type        LineType
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id])
+  description String
+  quantity    Decimal  @db.Decimal(10, 2)
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  discountPct Decimal  @default(0) @db.Decimal(5, 2)
+  taxRate     Decimal  @db.Decimal(5, 2)
+  lineBase    Decimal  @db.Decimal(12, 2)
+
+  @@index([quoteId])
+}
+
+model QuoteEvent {
+  id        String         @id @default(cuid())
+  quoteId   String
+  quote     Quote          @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  type      QuoteEventType
+  userId    String?
+  user      User?          @relation(fields: [userId], references: [id])
+  channel   DecisionChannel?
+  actorName String?
+  comment   String?        @db.Text
+  ip        String?
+  userAgent String?
+  createdAt DateTime       @default(now())
+
+  @@index([quoteId, createdAt])
+}
+
+// ───────────────────────────── Facturación ─────────────────────────────
+
+model Invoice {
+  id                  String          @id @default(cuid())
+  type                InvoiceType     @default(ORDINARIA)
+  status              InvoiceStatus   @default(BORRADOR)
+  series              String
+  number              String?         @unique
+  clientId            String
+  client              Client          @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  ticketId            String?
+  ticket              Ticket?         @relation(fields: [ticketId], references: [id])
+  quoteId             String?
+  quote               Quote?          @relation(fields: [quoteId], references: [id])
+  rectifiedInvoiceId  String?
+  rectifiedInvoice    Invoice?        @relation("InvoiceRectification", fields: [rectifiedInvoiceId], references: [id])
+  rectifications      Invoice[]       @relation("InvoiceRectification")
+  rectificationReason String?
+  issueDate           DateTime?
+  dueDate             DateTime?
+  customerName        String
+  customerTaxId       String?
+  customerAddress     String?
+  customerPostalCode  String?
+  customerCity        String?
+  customerProvince    String?
+  customerCountry     String?
+  customerEmail       String?
+  globalDiscountPct   Decimal         @default(0) @db.Decimal(5, 2)
+  subtotal            Decimal         @default(0) @db.Decimal(12, 2)
+  discountTotal       Decimal         @default(0) @db.Decimal(12, 2)
+  taxBase             Decimal         @default(0) @db.Decimal(12, 2)
+  taxTotal            Decimal         @default(0) @db.Decimal(12, 2)
+  total               Decimal         @default(0) @db.Decimal(12, 2)
+  paidAmount          Decimal         @default(0) @db.Decimal(12, 2)
+  paymentStatus       PaymentStatus   @default(PENDIENTE)
+  paymentMethod       PaymentMethod?
+  notes               String?         @db.Text
+  createdById         String
+  createdBy           User            @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  issuedById          String?
+  issuedBy            User?           @relation("InvoiceIssuedBy", fields: [issuedById], references: [id])
+  issuedAt            DateTime?
+  vfStatus            VerifactuStatus @default(NO_APLICA)
+  vfHash              String?
+  vfPrevHash          String?
+  vfGeneratedAt       String?
+  vfInvoiceTypeCode   String?
+  vfQrUrl             String?
+  vfResponse          String?         @db.Text
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  @@index([status])
+  @@index([clientId])
+  @@index([ticketId])
+  @@index([issueDate])
+  @@index([paymentStatus])
+}
+
+model InvoiceLine {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  position    Int
+  type        LineType
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id])
+  description String
+  quantity    Decimal  @db.Decimal(10, 2)
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  discountPct Decimal  @default(0) @db.Decimal(5, 2)
+  taxRate     Decimal  @db.Decimal(5, 2)
+  lineBase    Decimal  @db.Decimal(12, 2)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  invoiceId String
+  invoice   Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount    Decimal       @db.Decimal(12, 2)
+  method    PaymentMethod
+  paidAt    DateTime
+  reference String?
+  notes     String?
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  createdAt DateTime      @default(now())
+
+  @@index([invoiceId])
+}
+
+// ───────────────────────────── Almacén ─────────────────────────────
+
+model Supplier {
+  id            String          @id @default(cuid())
+  name          String
+  taxId         String?
+  contactPerson String?
+  phone         String?
+  email         String?
+  address       String?
+  website       String?
+  paymentTerms  String?
+  notes         String?         @db.Text
+  active        Boolean         @default(true)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  products      Product[]
+  movements     StockMovement[]
+  partRequests  PartRequest[]
+
+  @@index([name])
+}
+
+model Product {
+  id             String           @id @default(cuid())
+  code           String           @unique
+  reference      String?
+  name           String
+  description    String?          @db.Text
+  category       String?
+  manufacturer   String?
+  supplierId     String?
+  supplier       Supplier?        @relation(fields: [supplierId], references: [id])
+  purchasePrice  Decimal          @default(0) @db.Decimal(10, 2)
+  salePrice      Decimal          @default(0) @db.Decimal(10, 2)
+  taxRate        Decimal          @default(21) @db.Decimal(5, 2)
+  stock          Int              @default(0)
+  minStock       Int              @default(0)
+  location       String?
+  serialTracked  Boolean          @default(false)
+  active         Boolean          @default(true)
+  lowStockNotifiedAt DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  movements    StockMovement[]
+  serials      ProductSerial[]
+  materials    TicketMaterial[]
+  partRequests PartRequest[]
+  quoteLines   QuoteLine[]
+  invoiceLines InvoiceLine[]
+
+  @@index([name])
+  @@index([reference])
+  @@index([category])
+}
+
+model ProductSerial {
+  id           String          @id @default(cuid())
+  productId    String
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  serialNumber String
+  status       SerialStatus    @default(EN_STOCK)
+  createdAt    DateTime        @default(now())
+  material     TicketMaterial?
+
+  @@unique([productId, serialNumber])
+}
+
+model StockMovement {
+  id          String            @id @default(cuid())
+  productId   String
+  product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type        StockMovementType
+  quantity    Int
+  stockAfter  Int
+  unitCost    Decimal?          @db.Decimal(10, 2)
+  reason      String?
+  documentRef String?
+  serials     String[]
+  ticketId    String?
+  ticket      Ticket?           @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  supplierId  String?
+  supplier    Supplier?         @relation(fields: [supplierId], references: [id])
+  userId      String
+  user        User              @relation(fields: [userId], references: [id])
+  createdAt   DateTime          @default(now())
+
+  @@index([productId, createdAt])
+  @@index([ticketId])
+}
+
+// ───────────────────────────── Garantías y agenda ─────────────────────────────
+
+model Warranty {
+  id        String         @id @default(cuid())
+  ticketId  String         @unique
+  ticket    Ticket         @relation("WarrantyOrigin", fields: [ticketId], references: [id], onDelete: Cascade)
+  deviceId  String
+  device    Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  clientId  String
+  client    Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  terms     String?        @db.Text
+  status    WarrantyStatus @default(ACTIVA)
+  voidReason String?
+  createdAt DateTime       @default(now())
+  claims    Ticket[]       @relation("WarrantyClaims")
+
+  @@index([deviceId])
+  @@index([clientId])
+}
+
+model Appointment {
+  id           String            @id @default(cuid())
+  title        String
+  type         AppointmentType   @default(OTRO)
+  status       AppointmentStatus @default(PROGRAMADA)
+  startAt      DateTime
+  endAt        DateTime
+  location     String?
+  notes        String?           @db.Text
+  technicianId String?
+  technician   User?             @relation("AppointmentTechnician", fields: [technicianId], references: [id])
+  clientId     String?
+  client       Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  ticketId     String?
+  ticket       Ticket?           @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  branchId     String?
+  branch       Branch?           @relation(fields: [branchId], references: [id])
+  createdById  String
+  createdBy    User              @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([startAt])
+  @@index([technicianId, startAt])
+}
+
+// ───────────────────────────── Comunicaciones ─────────────────────────────
+
+model MessageTemplate {
+  id        String            @id @default(cuid())
+  event     NotificationEvent
+  channel   MessageChannel
+  subject   String?
+  body      String            @db.Text
+  whatsappTemplateName String?
+  active    Boolean           @default(true)
+  updatedAt DateTime          @updatedAt
+  messages  OutboundMessage[]
+
+  @@unique([event, channel])
+}
+
+model OutboundMessage {
+  id          String             @id @default(cuid())
+  event       NotificationEvent
+  channel     MessageChannel
+  templateId  String?
+  template    MessageTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  clientId    String?
+  client      Client?            @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  ticketId    String?
+  ticket      Ticket?            @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  recipient   String
+  subject     String?
+  body        String             @db.Text
+  attachments Json?
+  status      MessageStatus      @default(PENDIENTE)
+  error       String?            @db.Text
+  attempts    Int                @default(0)
+  sentAt      DateTime?
+  createdAt   DateTime           @default(now())
+
+  @@index([status])
+  @@index([clientId])
+  @@index([ticketId])
+}
+
+// ───────────────────────────── Copias de seguridad ─────────────────────────────
+
+model Backup {
+  id          String       @id @default(cuid())
+  filename    String       @unique
+  size        Int          @default(0)
+  status      BackupStatus @default(EN_CURSO)
+  method      String
+  error       String?      @db.Text
+  automatic   Boolean      @default(false)
+  createdById String?
+  createdBy   User?        @relation(fields: [createdById], references: [id])
+  createdAt   DateTime     @default(now())
+}
