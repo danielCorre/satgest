@@ -218,10 +218,30 @@ export function registerAuth(r: Router, session: SessionApi) {
     if (pub.exists()) throw conflict('El sistema ya está instalado. Inicie sesión.');
     session.reset();
     let uid: string;
+    // Instalación interrumpida (se cerró la página, se cortó la conexión…): la misma persona la
+    // completa repitiéndola con su correo y contraseña.
+    let resumed = false;
     try {
       uid = (await createUserWithEmailAndPassword(ctx.auth, data.email, data.password)).user.uid;
     } catch (e) {
-      throw fromFirebase(e);
+      if ((e as { code?: string }).code !== 'auth/email-already-in-use') throw fromFirebase(e);
+      try {
+        uid = (await signInWithEmailAndPassword(ctx.auth, data.email, data.password)).user.uid;
+      } catch (e2) {
+        const code = (e2 as { code?: string }).code;
+        if (code === 'auth/too-many-requests' || code === 'auth/network-request-failed') throw fromFirebase(e2);
+        throw conflict('Ya existe una cuenta con ese correo. Si empezó la instalación con él, escriba la misma contraseña para completarla.');
+      }
+      const setup = await getDoc(doc(ctx.db, 'meta', 'setup')).catch((err) => {
+        throw fromFirebase(err);
+      });
+      if (setup.exists()) {
+        if (setup.data().adminUid !== uid) {
+          await signOut(ctx.auth).catch(() => undefined);
+          throw forbidden('El sistema ya ha sido instalado por otra persona. Inicie sesión con su cuenta.');
+        }
+        resumed = true;
+      }
     }
     const now = nowIso();
     // 1) Reserva la instalación y crea el perfil de administrador (las reglas solo lo permiten una vez).
@@ -245,7 +265,7 @@ export function registerAuth(r: Router, session: SessionApi) {
       updatedAt: now,
     });
     try {
-      await b1.commit();
+      if (!resumed) await b1.commit();
     } catch (e) {
       await signOut(ctx.auth).catch(() => undefined);
       const err = fromFirebase(e);
