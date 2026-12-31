@@ -48,6 +48,7 @@ export function fromFirebase(err: unknown): ApiError {
     'auth/requires-recent-login': [401, 'Por seguridad, cierre sesión y vuelva a entrar antes de hacer este cambio'],
     'auth/network-request-failed': [503, 'No hay conexión con el servidor. Revise su conexión a Internet.'],
     'auth/missing-password': [400, 'Indique la contraseña'],
+    'auth/configuration-not-found': [503, 'Firebase Authentication no está activado en el proyecto. En la consola: Authentication → Comenzar, y active Correo electrónico/contraseña.'],
     'auth/operation-not-allowed': [503, 'El acceso con correo y contraseña no está activado en Firebase. Actívelo en la consola: Authentication → Método de acceso → Correo electrónico/contraseña.'],
     'auth/unauthorized-domain': [503, 'Este dominio no está autorizado en Firebase. Añádalo en la consola: Authentication → Configuración → Dominios autorizados.'],
     'auth/unauthorized-continue-uri': [503, 'Este dominio no está autorizado en Firebase. Añádalo en la consola: Authentication → Configuración → Dominios autorizados.'],

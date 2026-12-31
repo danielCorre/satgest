@@ -9,10 +9,10 @@ import type { FirebaseOptions } from 'firebase/app';
  * (VITE_FIREBASE_EMULATOR=true usa el proyecto de demostración «demo-satgest»).
  */
 export const FIREBASE_CONFIG: FirebaseOptions = {
-  apiKey: 'AIzaSyCdvOfkzSOkKcXnc1B9wLrgEE849dx0z6Q',
-  authDomain: 'plasma-micron-2pnh2.firebaseapp.com',
-  projectId: 'plasma-micron-2pnh2',
-  storageBucket: 'plasma-micron-2pnh2.firebasestorage.app',
-  messagingSenderId: '766541898387',
-  appId: '1:766541898387:web:ce92e719dc03225f5fe366',
+  apiKey: 'AIzaSyB5_Gn4dXCqByeX7fJNVAHVJNBU5QrR1zg',
+  authDomain: 'satgest-373d6.firebaseapp.com',
+  projectId: 'satgest-373d6',
+  storageBucket: 'satgest-373d6.firebasestorage.app',
+  messagingSenderId: '1087476642653',
+  appId: '1:1087476642653:web:3c968d661aa1d7005beeb4',
 };
