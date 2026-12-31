@@ -9,7 +9,7 @@ import { useSetupStatus } from './Setup';
 /** Destino tras iniciar sesión: cambio de contraseña obligatorio, página solicitada o inicio según el rol. */
 function destination(u: SessionUser, from?: string) {
   if (u.mustChangePassword) return '/perfil';
-  return from || (u.permissions.includes('dashboard.view') ? '/' : '/tickets');
+  return from || (u.permissions?.includes('dashboard.view') ? '/' : '/tickets');
 }
 
 export function LoginPage() {

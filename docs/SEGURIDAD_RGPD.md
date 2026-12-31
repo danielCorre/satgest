@@ -55,7 +55,7 @@ Google actúa como encargado del tratamiento. Acepte las condiciones de tratamie
 | Técnico | Panel de taller con sus tickets asignados o sin asignar; ficha técnica, tiempos, materiales y pruebas; no accede a informes ni administración |
 | Responsable técnico | Lo del técnico sobre todos los tickets, más asignación, control de calidad, envío de presupuestos e informes |
 
-El administrador también trabaja como técnico (se le pueden asignar reparaciones). Solo hay cuentas del personal: la aplicación no permite crear cuentas de cliente.
+El administrador también trabaja como técnico (se le pueden asignar reparaciones). Solo hay cuentas del personal: la aplicación no permite crear cuentas de cliente. Las cuentas de cliente que se crearon con el antiguo portal ya no pueden entrar (al intentarlo ven «Su cuenta no tiene acceso a esta aplicación») ni aparecen en Usuarios; bórrelas en la consola de Firebase → **Authentication → Usuarios**.
 
 - La interfaz oculta lo que el rol no puede usar, pero **la barrera de seguridad son las reglas de Firestore** ([`firestore.rules`](../firestore.rules)): se evalúan en los servidores de Google en cada lectura y escritura, y no se pueden saltar modificando la web.
 - Sin sesión no se puede leer ni escribir nada salvo `public/company`; el resto de rutas de Firestore está cerrado.

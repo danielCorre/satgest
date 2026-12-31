@@ -4,6 +4,7 @@ import { connectFirestoreEmulator, doc, getDoc, initializeFirestore, memoryLocal
 import type { Ctx, EmulatorHosts, Profile } from './core/context';
 import { plain } from './core/db';
 import { ApiError, forbidden, fromFirebase, unauthorized } from './core/errors';
+import { STAFF_ROLES } from './core/permissions';
 import { FileResult, Router } from './core/router';
 import { registerAnalytics } from './modules/analytics';
 import { registerAuth } from './modules/auth';
@@ -145,6 +146,8 @@ export function createBackend(cfg: BackendConfig) {
 
   /** Comprueba el perfil: existe, está activo y la sesión no se ha cerrado desde administración. */
   const checkProfile = async (p: Profile) => {
+    // Solo el personal: las cuentas de cliente del antiguo portal ya no tienen acceso.
+    if (!STAFF_ROLES.includes(p.role)) throw new ApiError(403, 'Su cuenta no tiene acceso a esta aplicación. Contacte con el administrador.', 'NO_STAFF');
     if (!p.active) throw new ApiError(403, 'Usuario desactivado. Contacte con el administrador.', 'INACTIVE');
     if (p.revokedAt) {
       const tok = await auth.currentUser!.getIdTokenResult();

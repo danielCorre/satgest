@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const can = useCallback((...perms: string[]) => !!user && perms.some((p) => user.permissions.includes(p)), [user]);
+  const can = useCallback((...perms: string[]) => !!user && perms.some((p) => user.permissions?.includes(p)), [user]);
 
   return (
     <AuthCtx.Provider value={{ user, loading, login, logout, refresh, setUser, can, isStaff: !!user }}>{children}</AuthCtx.Provider>

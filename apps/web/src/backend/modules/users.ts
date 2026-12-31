@@ -62,7 +62,9 @@ const userInput = z.object({
 
 async function allUsers(ctx: Ctx) {
   const snap = await getDocs(collection(ctx.db, 'users'));
-  return snap.docs.map((d) => plain({ ...(d.data() as Profile & { mustChangePassword?: boolean }), id: d.id }));
+  return snap.docs
+    .map((d) => plain({ ...(d.data() as Profile & { mustChangePassword?: boolean }), id: d.id }))
+    .filter((u) => STAFF_ROLES.includes(u.role)); // sin las cuentas de cliente del antiguo portal
 }
 
 async function publicUser(ctx: Ctx, u: Profile & { mustChangePassword?: boolean }) {

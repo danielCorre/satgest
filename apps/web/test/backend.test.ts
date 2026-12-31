@@ -244,6 +244,18 @@ describe('solo personal de la fundación', () => {
     await fails(post(admin, '/users', { email: `cli.${unique()}@example.com`, name: 'Cliente', role: 'CLIENTE', password: PASSWORD }), 400);
   });
 
+  it('una cuenta de cliente del antiguo portal no puede entrar ni aparece en Usuarios', async () => {
+    const sdk = initializeApp({ projectId: PROJECT }, `portal-antiguo-${unique()}`);
+    const email = `portal.${unique()}@example.com`;
+    const { uid } = await getAdminAuth(sdk).createUser({ email, password: PASSWORD });
+    await getAdminFirestore(sdk).doc(`users/${uid}`).set({ email, name: 'Cliente del portal', role: 'CLIENTE', active: true, clientId: 'x', revokedAt: null, createdAt: new Date().toISOString() });
+    const b = session();
+    await expect(post(b, '/auth/login', { email, password: PASSWORD })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('no tiene acceso') });
+    await fails(get(b, '/auth/me'), 401);
+    expect((await get(admin, '/users?pageSize=200')).items.map((u: Any) => u.email)).not.toContain(email);
+    await deleteApp(sdk);
+  });
+
   it('la ficha del cliente solo guarda nombre, correo, centro y observaciones', async () => {
     const center = `Centro ${unique()}`;
     const c = await post(recepcion, '/clients', { name: 'Ana Pérez', email: 'ana.perez@example.com', center, notes: 'Planta 2', phone: '600000000', taxId: '12345678Z', address: 'C/ Falsa 1' });

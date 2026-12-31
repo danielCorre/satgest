@@ -24,7 +24,7 @@ export function serializeUser(u: Profile & { mustChangePassword?: boolean }) {
     branchId: u.branchId,
     departmentId: u.departmentId,
     mustChangePassword: !!u.mustChangePassword,
-    permissions: ROLE_PERMISSIONS[u.role],
+    permissions: ROLE_PERMISSIONS[u.role] ?? [],
   };
 }
 
