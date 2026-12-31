@@ -94,7 +94,7 @@ export async function prepareFile(file: Blob, name: string, opts: { kind: string
 /** Firma dibujada en pantalla (data URL PNG/JPEG). */
 export function dataUrlToBlob(dataUrl: string): Blob {
   const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
-  if (!m) throw badRequest('Firma no válida');
+  if (!m) throw badRequest('No se ha podido leer la firma. Pulse «Borrar firma» y vuelva a firmar.');
   const bytes = fromBase64(m[2]!);
   if (bytes.length > 2 * 1024 * 1024) throw badRequest('La firma es demasiado grande');
   return new Blob([bytes], { type: `image/${m[1]}` });
