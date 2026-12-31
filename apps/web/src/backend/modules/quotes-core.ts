@@ -1,4 +1,4 @@
-import { doc, getDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx } from '../core/context';
 import { nowIso, plain, ref } from '../core/db';
@@ -49,6 +49,8 @@ export interface QuoteDoc {
   client: { id: string; name: string; code: string };
   ticketId: string | null;
   ticket: { id: string; number: string } | null;
+  /** Vista del ticket en el portal (si el presupuesto es de una reparación). */
+  trackingId: string | null;
   issueDate: string;
   validUntil: string;
   globalDiscountPct: number;
@@ -82,7 +84,28 @@ export const quoteIndex = (ctx: Ctx) => {
   return ctx.live.quoteIndex as unknown as LiveIndex<QuoteSummary>;
 };
 
-/** Guarda el presupuesto y su resumen en la misma escritura. */
+const PENDING: QuoteStatus[] = ['ENVIADO', 'PENDIENTE_APROBACION'];
+
+/** Lo que ve el cliente de un presupuesto en el portal (importes sin impuestos). */
+export const publicQuote = (q: QuoteDoc) => ({
+  id: q.id,
+  number: q.number,
+  status: q.status,
+  issueDate: q.issueDate,
+  validUntil: q.validUntil,
+  subtotal: q.subtotal,
+  discountTotal: q.discountTotal,
+  globalDiscountPct: q.globalDiscountPct,
+  total: q.total,
+  notes: q.notes,
+  conditions: q.conditions,
+  decidedAt: q.decidedAt,
+  decisionName: q.decisionName,
+  ticket: q.ticket,
+  lines: q.lines.map(({ id, type, description, quantity, unitPrice, discountPct, lineBase }) => ({ id, type, description, quantity, unitPrice, discountPct, lineBase })),
+});
+
+/** Guarda el presupuesto, su resumen y lo que ve el cliente en el portal. */
 export function saveQuote(w: Writer, ctx: Ctx, q: QuoteDoc) {
   q.updatedAt = nowIso();
   const { id: _id, ...data } = q;
@@ -103,6 +126,27 @@ export function saveQuote(w: Writer, ctx: Ctx, q: QuoteDoc) {
     createdAt: q.createdAt,
     createdBy: { name: q.createdBy.name },
   });
+  writeQuotePortal(w, ctx, q);
+}
+
+/** Proyecciones del presupuesto para el portal (listado del cliente y vista de su reparación). */
+export function writeQuotePortal(w: Writer, ctx: Ctx, q: QuoteDoc) {
+  const visible = q.status !== 'BORRADOR';
+  const pending = PENDING.includes(q.status);
+  // Fin de validez: último segundo del día indicado.
+  const validEnd = new Date(new Date(q.validUntil).setHours(23, 59, 59, 999));
+  if (visible) w.set(ref(ctx, 'portalQuotes', q.id), { ...publicQuote(q), clientId: q.clientId, trackingId: q.trackingId ?? null, pending, validEnd });
+  else w.delete(ref(ctx, 'portalQuotes', q.id));
+  if (q.trackingId) {
+    w.set(
+      ref(ctx, 'tracking', q.trackingId),
+      {
+        quotes: { [q.id]: visible ? publicQuote(q) : deleteField() },
+        pendingQuotes: { [q.id]: pending ? validEnd : deleteField() },
+      },
+      { merge: true },
+    );
+  }
 }
 
 export async function loadQuote(ctx: Ctx, id: string, tx?: Tx): Promise<QuoteDoc> {
@@ -154,6 +198,6 @@ export interface DecisionInput {
   name: string;
   comment?: string | null;
   userAgent?: string | null;
-  /** Usuario del personal que registra la decisión. */
+  /** Usuario que registra la decisión (personal o usuario del portal). */
   actor: { id: string | null; role: Role; name?: string };
 }

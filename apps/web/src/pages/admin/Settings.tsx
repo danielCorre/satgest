@@ -47,7 +47,7 @@ export function SettingsPage() {
             { key: 'receptionConditions', label: 'Condiciones del resguardo de depósito', kind: 'long', span: 3 },
             { key: 'quoteConditions', label: 'Condiciones generales de presupuestos', kind: 'long', span: 3 },
             { key: 'deliveryConditions', label: 'Condiciones del documento de entrega', kind: 'long', span: 3 },
-            { key: 'privacyNotice', label: 'Información básica de protección de datos (RGPD)', kind: 'long', span: 3, hint: 'Se imprime en el resguardo de depósito y en los presupuestos.' },
+            { key: 'privacyNotice', label: 'Información básica de protección de datos (RGPD)', kind: 'long', span: 3, hint: 'Se imprime en el resguardo de depósito y en los presupuestos, y el cliente la acepta en su primer acceso al portal.' },
           ]}
         />
       )}

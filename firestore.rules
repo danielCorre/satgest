@@ -10,9 +10,11 @@ rules_version = '2';
 //    activo y con la sesión no anulada desde administración (revokedAt).
 //  · Técnicos: solo ven y modifican los tickets asignados a ellos o sin asignar, y
 //    solo leen el código de acceso de los equipos que tienen asignados.
-//  · Solo el personal entra en la aplicación: no hay portal de clientes, consulta
-//    pública ni formularios de entrada. Sin sesión solo se lee public/company
-//    (nombre y logotipo de la entidad para la pantalla de acceso).
+//  · Clientes del portal (CLIENTE, con clientId): solo sus proyecciones
+//    (portalClients, portalDevices, portalQuotes, tracking con su clientId), sus
+//    archivos marcados como visibles y lo que envían a la bandeja (inbox), validado.
+//  · No hay consulta pública ni formularios de entrada. Sin sesión solo se lee
+//    public/company (nombre, logotipo y textos legales de la entidad).
 //  · Auditoría: solo se añade; nadie puede modificarla ni borrarla.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -39,6 +41,11 @@ service cloud.firestore {
     function isTech() { return activeUser() && role() == 'TECNICO'; }
     /** Recepción, responsables técnicos y administración (también ejecutan las tareas automáticas). */
     function isManager() { return activeUser() && role() in ['ADMIN', 'RECEPCION', 'RESPONSABLE_TECNICO']; }
+    /** Usuario del portal vinculado a un cliente. */
+    function isClient() { return activeUser() && role() == 'CLIENTE' && profile().get('clientId', null) != null; }
+    function myClientId() { return profile().clientId; }
+    function isStr(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optStr(v, max) { return v == null || (v is string && v.size() <= max); }
 
     function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
@@ -68,6 +75,9 @@ service cloud.firestore {
     match /meta/maintenance {
       allow read, write: if isManager();
     }
+    match /meta/portal {
+      allow read, write: if isManager();
+    }
     // Las consultas de colección solo pueden concederse con un comodín (copia de seguridad).
     match /meta/{id} {
       allow list: if isAdmin();
@@ -88,6 +98,8 @@ service cloud.firestore {
       allow list: if isStaff();
 
       allow create: if isAdmin()
+        // Recepción da acceso al portal a los clientes.
+        || (activeUser() && role() == 'RECEPCION' && request.resource.data.role == 'CLIENTE' && request.resource.data.clientId is string)
         // Primer administrador, en el mismo lote que reserva la instalación.
         || (signedIn() && uid() == userId
             && request.resource.data.role == 'ADMIN'
@@ -96,10 +108,12 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/meta/setup).data.adminUid == userId);
 
       allow update: if isAdmin()
+        || (activeUser() && role() == 'RECEPCION' && resource.data.role == 'CLIENTE' && request.resource.data.role == 'CLIENTE'
+            && changes().hasOnly(['active', 'updatedAt', 'revokedAt', 'name', 'phone']))
         // Cada persona puede cambiar sus datos básicos, su cronómetro y su último acceso, y cerrar
         // sus propias sesiones (nunca deshacer un cierre de sesiones hecho por administración).
         || (activeUser() && uid() == userId
-            && changes().hasOnly(['name', 'phone', 'updatedAt', 'lastLoginAt', 'timer', 'mustChangePassword', 'passwordChangedAt', 'revokedAt'])
+            && changes().hasOnly(['name', 'phone', 'updatedAt', 'lastLoginAt', 'timer', 'mustChangePassword', 'passwordChangedAt', 'privacyAcceptedAt', 'revokedAt'])
             && (!changes().hasAny(['revokedAt']) || (request.resource.data.revokedAt is int && request.resource.data.revokedAt * 1000 >= request.time.toMillis() - 60000)));
 
       allow delete: if false;
@@ -133,6 +147,18 @@ service cloud.firestore {
     match /deviceIndex/{shard} {
       allow read: if isStaff();
       allow write: if isStaff();
+    }
+
+    /** Lo que ve cada cliente de su ficha y de sus equipos en el portal. */
+    match /portalClients/{id} {
+      allow get: if isStaff() || (isClient() && myClientId() == id);
+      allow list: if isStaff();
+      allow write: if isManager();
+    }
+    match /portalDevices/{id} {
+      allow read: if isStaff() || (isClient() && resource.data.clientId == myClientId());
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
     }
 
     // ── Tickets ──
@@ -173,6 +199,32 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    /**
+     * Vista de cada reparación para el portal (sin notas internas, costes ni códigos). No es
+     * pública: solo la leen el personal y el cliente al que pertenece.
+     */
+    function trackingDoc(tid) { return get(/databases/$(database)/documents/tracking/$(tid)).data; }
+    match /tracking/{tid} {
+      allow read: if isStaff() || (isClient() && resource.data.clientId == myClientId());
+      allow write: if isStaff();
+
+      match /messages/{mid} {
+        allow read: if isStaff() || (isClient() && trackingDoc(tid).clientId == myClientId());
+        allow create: if isStaff()
+          || (isClient()
+              && request.resource.data.fromClient == true
+              && isStr(request.resource.data.body, 1, 3000)
+              && request.resource.data.author == null
+              && request.resource.data.readAt == null
+              && request.resource.data.uid == uid()
+              && request.resource.data.keys().hasOnly(['fromClient', 'body', 'author', 'uid', 'readAt', 'createdAt'])
+              && trackingDoc(tid).clientId == myClientId()
+              && trackingDoc(tid).get('anonymized', false) == false
+              && trackingDoc(tid).ticketId is string);
+        allow update, delete: if isStaff();
+      }
+    }
+
     /** Códigos de acceso a dispositivos: datos especialmente sensibles. */
     match /secrets/{ticketId} {
       allow get: if isManager() || (isTech() && resource.data.assignedTechId == uid());
@@ -197,14 +249,67 @@ service cloud.firestore {
       allow read: if isStaff();
       allow write: if isStaff();
     }
+    match /portalQuotes/{id} {
+      allow read: if isStaff() || (isClient() && resource.data.clientId == myClientId());
+      allow create, update: if isManager();
+      // Guardar un borrador quita su proyección (que aún no existe).
+      allow delete: if isManager() || (isStaff() && resource == null);
+    }
+
+    // ── Bandeja del portal: lo que envían los clientes, lo registra el personal ──
+
+    function portalQuote(qid) { return get(/databases/$(database)/documents/portalQuotes/$(qid)).data; }
+    /** El presupuesto es del cliente y admite respuesta: pendiente y dentro de su validez. */
+    function quoteOpen(d) {
+      return d.channel == 'PORTAL' && d.uid == uid() && d.clientId == myClientId()
+        && portalQuote(d.quoteId).clientId == myClientId()
+        && portalQuote(d.quoteId).pending == true && portalQuote(d.quoteId).validEnd > request.time;
+    }
+
+    match /inbox/{id} {
+      // El cliente puede consultar su respuesta pendiente de registrar.
+      allow get: if isStaff() || (isClient() && resource.data.get('clientId', null) == myClientId());
+      allow list, delete: if isManager();
+      allow update: if false;
+      allow create: if isClient() && (
+          // Mensaje del cliente: el mensaje existe en el hilo de su reparación.
+          (request.resource.data.type == 'MESSAGE'
+            && id == 'msg_' + request.resource.data.messageId
+            && request.resource.data.uid == uid()
+            && isStr(request.resource.data.body, 1, 3000)
+            && existsAfter(/databases/$(database)/documents/tracking/$(request.resource.data.trackingId)/messages/$(request.resource.data.messageId))
+            && trackingDoc(request.resource.data.trackingId).clientId == myClientId()
+            && trackingDoc(request.resource.data.trackingId).ticketId == request.resource.data.ticketId
+            && request.resource.data.keys().hasOnly(['type', 'trackingId', 'ticketId', 'messageId', 'body', 'uid', 'createdAt']))
+          // Aceptación o rechazo de un presupuesto (una sola respuesta por presupuesto).
+          || (request.resource.data.type == 'DECISION'
+            && id == 'decision_' + request.resource.data.quoteId
+            && request.resource.data.decision in ['APROBADO', 'RECHAZADO']
+            && isStr(request.resource.data.name, 1, 150)
+            && optStr(request.resource.data.comment, 2000)
+            && optStr(request.resource.data.userAgent, 300)
+            && quoteOpen(request.resource.data)
+            && request.resource.data.keys().hasOnly(['type', 'quoteId', 'trackingId', 'clientId', 'uid', 'decision', 'name', 'comment', 'channel', 'userAgent', 'createdAt']))
+          // Primera consulta del presupuesto.
+          || (request.resource.data.type == 'VIEW'
+            && id == 'view_' + request.resource.data.quoteId
+            && optStr(request.resource.data.userAgent, 300)
+            && quoteOpen(request.resource.data)
+            && request.resource.data.keys().hasOnly(['type', 'quoteId', 'trackingId', 'clientId', 'uid', 'channel', 'userAgent', 'createdAt'])));
+    }
 
     // ── Archivos (fotos, firmas, documentos) ──
 
     match /files/{fid} {
-      allow read, create, update, delete: if isStaff();
+      allow get: if isStaff() || (isClient() && resource.data.isPublic == true && resource.data.clientId == myClientId());
+      allow list: if isStaff();
+      allow create, update, delete: if isStaff();
 
       match /chunks/{n} {
-        allow read, create, update, delete: if isStaff();
+        allow get: if isStaff()
+          || (isClient() && resource.data.isPublic == true && get(/databases/$(database)/documents/files/$(fid)).data.clientId == myClientId());
+        allow list: if isStaff();
+        allow create, update, delete: if isStaff();
       }
     }
 

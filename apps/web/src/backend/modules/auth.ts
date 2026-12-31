@@ -24,6 +24,8 @@ export function serializeUser(u: Profile & { mustChangePassword?: boolean }) {
     branchId: u.branchId,
     departmentId: u.departmentId,
     mustChangePassword: !!u.mustChangePassword,
+    clientId: u.clientId ?? null,
+    privacyAccepted: u.role !== 'CLIENTE' || !!u.privacyAcceptedAt,
     permissions: ROLE_PERMISSIONS[u.role] ?? [],
   };
 }
@@ -92,6 +94,14 @@ export function registerAuth(r: Router, session: SessionApi) {
     await batched(ctx, (w) => w.update(ref(ctx, 'users', user.id), update));
     Object.assign(ctx.user!, update);
     invalidate(ctx, 'users');
+    return { user: serializeUser(ctx.user!) };
+  });
+
+  /** Aceptación de la información de privacidad por el cliente en su primer acceso al portal. */
+  r.post('/auth/accept-privacy', { access: 'client' }, async ({ ctx, user }) => {
+    const at = nowIso();
+    await batched(ctx, (w) => w.update(ref(ctx, 'users', user.id), { privacyAcceptedAt: at, updatedAt: at }));
+    ctx.user!.privacyAcceptedAt = at;
     return { user: serializeUser(ctx.user!) };
   });
 

@@ -170,7 +170,7 @@ interface NotificationItem {
   createdAt: string;
 }
 
-export function NotificationBell() {
+export function NotificationBell({ portal = false }: { portal?: boolean }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const ref = useClickOutside(() => setOpen(false));
@@ -212,7 +212,7 @@ export function NotificationBell() {
                       if (!n.readAt) markOne.mutate(n.id);
                       if (n.link) {
                         setOpen(false);
-                        navigate(n.link);
+                        navigate(portal && !n.link.startsWith('/portal') ? '/portal' : n.link);
                       }
                     }}
                   >

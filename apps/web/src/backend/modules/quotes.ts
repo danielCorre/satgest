@@ -41,9 +41,13 @@ export function syncTicketQuote(tk: TicketDoc, q: QuoteDoc) {
  * Registra la aceptación o rechazo del cliente con trazabilidad (fecha, nombre, canal, navegador)
  * y actualiza el ticket asociado.
  */
-export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInput) {
+export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInput, opts: { inboxRef?: ReturnType<typeof ref> } = {}) {
   const company = await getCompany(ctx);
   const result = await transact(ctx, async (t) => {
+    if (opts.inboxRef) {
+      const item = await t.get(opts.inboxRef);
+      if (!item.exists()) return null; // ya procesado en otra sesión
+    }
     const q = await loadQuote(ctx, quoteId, t);
     const ts = q.ticketId ? await t.get(doc(ctx.db, 'tickets', q.ticketId)) : null;
     if (!['ENVIADO', 'PENDIENTE_APROBACION'].includes(q.status)) throw conflict('El presupuesto ya ha sido respondido o no está pendiente de aprobación');
@@ -73,6 +77,7 @@ export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInpu
       saveTicket(t, ctx, tk);
     }
     saveQuote(t, ctx, q);
+    if (opts.inboxRef) t.delete(opts.inboxRef);
     return { q, tk, events };
   });
   if (!result) return null;
@@ -83,8 +88,8 @@ export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInpu
       if (tk) await notifyTicketClient(w, ctx, 'PRESUPUESTO_APROBADO', tk, undefined, q);
       else {
         const client = await getClient(ctx, q.clientId);
-        const { notifyClient } = await import('./shared');
-        await notifyClient(w, ctx, 'PRESUPUESTO_APROBADO', { client, quote: q });
+        const { notifyClient, portalUserIds } = await import('./shared');
+        await notifyClient(w, ctx, 'PRESUPUESTO_APROBADO', { client, quote: q, portalUserIds: await portalUserIds(ctx, q.clientId) });
       }
     }
     notifyUsers(
@@ -97,6 +102,36 @@ export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInpu
     );
   });
   return q;
+}
+
+/** Primera consulta del presupuesto por el cliente en el portal: pasa a «pendiente de aprobación». */
+export async function markQuoteViewed(ctx: Ctx, quoteId: string, meta: { channel: 'PORTAL'; userAgent?: string | null; inboxRef?: ReturnType<typeof ref>; at?: string }) {
+  const company = await getCompany(ctx);
+  const res = await transact(ctx, async (t) => {
+    if (meta.inboxRef) {
+      const item = await t.get(meta.inboxRef);
+      if (!item.exists()) return null;
+    }
+    const q = await loadQuote(ctx, quoteId, t);
+    const ts = q.ticketId ? await t.get(doc(ctx.db, 'tickets', q.ticketId)) : null;
+    if (meta.inboxRef) t.delete(meta.inboxRef);
+    if (q.status !== 'ENVIADO') return null;
+    q.status = 'PENDIENTE_APROBACION';
+    q.viewedAt = meta.at ?? nowIso();
+    addEvent(q, 'VISUALIZADO', { channel: meta.channel, userAgent: meta.userAgent ?? null });
+    let tk: TicketDoc | null = null;
+    if (ts?.exists()) {
+      tk = docToTicket(ts);
+      if (tk.status === 'PRESUPUESTO_ENVIADO') {
+        applyTransition(t, ctx, tk, 'PENDIENTE_APROBACION', { id: null, role: 'CLIENTE' }, { requireQualityControl: company.requireQualityControl, system: true, comment: 'El cliente ha consultado el presupuesto en el portal' });
+      }
+      syncTicketQuote(tk, q);
+      saveTicket(t, ctx, tk);
+    }
+    saveQuote(t, ctx, q);
+    return tk;
+  });
+  if (res) await batched(ctx, (w) => staffAfterTransition(w, ctx, res, null));
 }
 
 const listSchema = paginationSchema.extend({
@@ -203,6 +238,7 @@ export function registerQuotes(r: Router) {
         client: { id: client.id, name: client.name, code: client.code },
         ticketId: tk?.id ?? null,
         ticket: tk ? { id: tk.id, number: tk.number } : null,
+        trackingId: tk?.trackingId ?? null,
         validUntil,
         notes: data.notes ?? null,
         conditions: data.conditions ?? null,
@@ -292,8 +328,8 @@ export function registerQuotes(r: Router) {
           await notifyTicketClient(w, ctx, 'PRESUPUESTO_ENVIADO', tk, undefined, q);
         } else {
           const client = await getClient(ctx, q.clientId);
-          const { notifyClient } = await import('./shared');
-          await notifyClient(w, ctx, 'PRESUPUESTO_ENVIADO', { client, quote: q });
+          const { notifyClient, portalUserIds } = await import('./shared');
+          await notifyClient(w, ctx, 'PRESUPUESTO_ENVIADO', { client, quote: q, portalUserIds: await portalUserIds(ctx, q.clientId) });
         }
       });
     }
@@ -345,6 +381,7 @@ export function registerQuotes(r: Router) {
         client: orig.client,
         ticketId: orig.ticketId,
         ticket: orig.ticket,
+        trackingId: orig.trackingId ?? null,
         validUntil: new Date(Date.now() + company.quoteValidityDays * DAY).toISOString(),
         globalDiscountPct: orig.globalDiscountPct,
         subtotal: orig.subtotal,

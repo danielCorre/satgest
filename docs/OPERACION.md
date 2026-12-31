@@ -11,14 +11,23 @@ Sin servidor propio, algunas tareas las hace la aplicación de una persona de **
 | Caducar los presupuestos vencidos | Al abrir la aplicación y después cada 3 horas como máximo |
 | Avisar de reparaciones que superan la fecha estimada | Igual |
 | Borrar los códigos de acceso cuando vence el plazo de conservación | Igual |
+| Registrar lo que envían los clientes desde el portal (mensajes, aprobación o rechazo de presupuestos, primera consulta de un presupuesto) | Al momento, mientras haya una sesión abierta |
+| Preparar la vista del portal de las reparaciones registradas antes de activar el portal | Una sola vez, la primera vez que se abre la aplicación tras actualizar |
 
-Si nadie de esos roles abre la aplicación (por ejemplo, un fin de semana), las tareas se hacen en cuanto alguien entra. No hay nada que llegue desde fuera: todas las reparaciones las registra el personal.
+Si nadie de esos roles abre la aplicación (por ejemplo, un fin de semana), las tareas se hacen en cuanto alguien entra. Mientras tanto, el cliente ve su mensaje o su respuesta como «enviada» y el personal la recibe al entrar. Las reparaciones las sigue registrando solo el personal.
 
 Las tareas periódicas también se pueden lanzar en **Configuración → Integraciones → Tareas automáticas → Ejecutar ahora**, que muestra la última ejecución y su resultado. Aunque varias personas tengan la aplicación abierta, un bloqueo en Firestore impide que se ejecuten dos veces a la vez.
 
 ## Comunicaciones a clientes
 
-Los avisos se preparan solos y quedan **pendientes de enviar** en **Gestión → Comunicaciones** (ver [INTEGRACIONES.md](INTEGRACIONES.md#2-avisos-a-clientes-por-correo-electrónico)). Revíselo a diario: abra cada aviso, pulse **Enviar por correo**, envíelo y márquelo como enviado. Cuando el cliente responda a un presupuesto, regístrelo en el presupuesto con **Aceptado** o **Rechazado**.
+Los avisos se preparan solos y quedan **pendientes de enviar** en **Gestión → Comunicaciones** (ver [INTEGRACIONES.md](INTEGRACIONES.md#2-avisos-a-clientes-por-correo-electrónico)). Revíselo a diario: abra cada aviso, pulse **Enviar por correo**, envíelo y márquelo como enviado. Si el cliente responde a un presupuesto fuera del portal, regístrelo en el presupuesto con **Aceptado** o **Rechazado**.
+
+## Portal de clientes
+
+- **Dar acceso**: ficha del cliente → **Acceso al portal** → «Dar acceso al portal». El cliente recibe un correo para elegir su contraseña; mientras no lo use, figura como «Pendiente de activar». Si el enlace caduca, «Reenviar invitación».
+- **Mensajes**: cuando un cliente escribe, el ticket muestra un globo con el número de mensajes sin leer en la lista de reparaciones, y el técnico asignado y recepción reciben un aviso en la campana. Se responde en la pestaña **Mensajes con el cliente** del ticket.
+- **Qué ve el cliente**: estado e historial, observaciones para el cliente, informe técnico, presupuestos enviados y sus equipos. Las notas del historial y las fotos solo si se marcan como «Visible para el cliente».
+- **Quitar el acceso**: «Desactivar» en la misma pestaña; su sesión se cierra al momento.
 
 ## Copias de seguridad
 

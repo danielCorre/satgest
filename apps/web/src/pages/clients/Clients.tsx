@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileSpreadsheet, Pencil, Plus, Trash } from 'lucide-react';
+import { Download, FileSpreadsheet, KeyRound, Pencil, Plus, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ClientFormModal, DeviceFormModal, type Client } from '@/components/forms';
 import { useConfirm, useToast } from '@/components/feedback';
-import { Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Loading, PageHeader, Pagination, SearchInput, Select, StatCard, Tabs } from '@/components/ui';
+import { Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, StatCard, Tabs } from '@/components/ui';
 import { TicketsTable, type TicketRow } from '@/pages/tickets/TicketsTable';
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { fmtDate, fmtMoney } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
 import { QUOTE_STATUS, QUOTE_STATUS_TONE } from '@/lib/labels';
 
@@ -98,9 +98,10 @@ interface ClientDetail extends Client {
   branch: { id: string; name: string } | null;
   devices: { id: string; brand: string; model: string; serialNumber: string | null; inventoryNumber: string | null; active: boolean; category: { name: string }; _count: { tickets: number }; createdAt: string }[];
   stats: { openTickets: number; closedTickets: number; quotesPending: number };
+  users: { id: string; email: string; name: string; active: boolean; lastLoginAt: string | null; createdAt: string; activated: boolean }[];
 }
 
-type Tab = 'resumen' | 'equipos' | 'reparaciones' | 'presupuestos' | 'rgpd';
+type Tab = 'resumen' | 'equipos' | 'reparaciones' | 'presupuestos' | 'portal' | 'rgpd';
 
 export function ClientDetailPage() {
   const { id = '' } = useParams();
@@ -162,6 +163,7 @@ export function ClientDetailPage() {
           { value: 'equipos', label: 'Equipos', count: c.devices.length },
           { value: 'reparaciones', label: 'Reparaciones', count: c.stats.openTickets + c.stats.closedTickets },
           { value: 'presupuestos', label: 'Presupuestos', hidden: !can('quotes.view') },
+          { value: 'portal', label: 'Acceso al portal', count: c.users?.filter((u) => u.active).length, hidden: !can('clients.portal') },
           { value: 'rgpd', label: 'Protección de datos', hidden: !can('clients.delete') },
         ]}
       />
@@ -213,6 +215,7 @@ export function ClientDetailPage() {
       )}
       {tab === 'reparaciones' && <ClientTickets clientId={c.id} />}
       {tab === 'presupuestos' && <ClientQuotes clientId={c.id} />}
+      {tab === 'portal' && <PortalAccess client={c} />}
       {tab === 'rgpd' && <GdprPanel client={c} />}
       <ClientFormModal open={editing} onClose={() => setEditing(false)} client={c} />
       <DeviceFormModal open={addingDevice} onClose={() => setAddingDevice(false)} clientId={c.id} />
@@ -264,6 +267,104 @@ function ClientQuotes({ clientId }: { clientId: string }) {
   );
 }
 
+function PortalAccess({ client: c }: { client: ClientDetail }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState(c.email ?? '');
+  const [name, setName] = useState(c.name);
+  const confirm = useConfirm();
+  const create = useAction(() => api.post(`/clients/${c.id}/portal-users`, { email, name }), {
+    success: `Acceso creado. Se ha enviado a ${email} el correo para elegir la contraseña.`,
+    invalidate: [['client', c.id]],
+    onSuccess: () => setOpen(false),
+  });
+  const resend = useAction((userId: string) => api.post(`/clients/${c.id}/portal-users/${userId}/resend`), {
+    success: 'Correo enviado con el enlace para elegir la contraseña',
+  });
+  const toggle = useAction(({ userId, active }: { userId: string; active: boolean }) => api.patch(`/clients/${c.id}/portal-users/${userId}`, { active }), {
+    success: 'Acceso actualizado',
+    invalidate: [['client', c.id]],
+  });
+
+  return (
+    <Card
+      title="Usuarios del área de clientes"
+      actions={
+        !c.anonymizedAt && (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<KeyRound className="size-4" />}
+            onClick={() => {
+              setEmail(c.email ?? '');
+              setName(c.name);
+              setOpen(true);
+            }}
+          >
+            Dar acceso al portal
+          </Button>
+        )
+      }
+    >
+      <p className="mb-3 text-sm text-slate-600">
+        Con acceso al portal, el cliente puede consultar sus reparaciones, aprobar o rechazar presupuestos y enviar mensajes al servicio técnico. Recibirá un correo con un enlace para elegir su contraseña; si caduca, use «Reenviar invitación». En su primer acceso se le pedirá aceptar la información de privacidad.
+      </p>
+      <DataTable
+        rows={c.users ?? []}
+        rowKey={(r) => r.id}
+        empty={<EmptyState title="El cliente no tiene acceso al portal" />}
+        columns={[
+          { header: 'Nombre', cell: (r) => r.name },
+          { header: 'Correo', cell: (r) => r.email },
+          { header: 'Estado', cell: (r) => (!r.active ? <Badge>Desactivado</Badge> : r.activated ? <Badge tone="green">Activo</Badge> : <Badge tone="orange">Pendiente de activar</Badge>) },
+          { header: 'Último acceso', cell: (r) => fmtDateTime(r.lastLoginAt) },
+          {
+            header: '',
+            align: 'right',
+            cell: (r) => (
+              <div className="flex justify-end gap-1">
+                {r.active && (
+                  <Button size="sm" onClick={() => resend.mutate(r.id)} loading={resend.isPending && resend.variables === r.id}>
+                    {r.activated ? 'Enviar restablecimiento' : 'Reenviar invitación'}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant={r.active ? 'danger' : 'secondary'}
+                  onClick={async () => {
+                    if (r.active && !(await confirm({ title: 'Desactivar acceso', message: `${r.email} no podrá entrar en el portal.`, danger: true })).confirmed) return;
+                    toggle.mutate({ userId: r.id, active: !r.active });
+                  }}
+                >
+                  {r.active ? 'Desactivar' : 'Activar'}
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+      />
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Dar acceso al portal"
+        size="sm"
+        footer={
+          <>
+            <Button onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button variant="primary" loading={create.isPending} onClick={() => create.mutate()}>
+              Crear acceso y enviar invitación
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Input label="Nombre de la persona" required value={name} onChange={(e) => setName(e.target.value)} error={create.fieldErrors.name} />
+          <Input label="Correo electrónico (usuario)" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={create.fieldErrors.email} />
+        </div>
+      </Modal>
+    </Card>
+  );
+}
+
 function GdprPanel({ client: c }: { client: ClientDetail }) {
   const confirm = useConfirm();
   const toast = useToast();
@@ -284,14 +385,14 @@ function GdprPanel({ client: c }: { client: ClientDetail }) {
       </Card>
       <Card title="Derecho de supresión (anonimizar)">
         <p className="mb-3 text-sm text-slate-600">
-          Elimina el nombre, el correo, el centro, las firmas y los códigos de acceso a sus equipos. El historial técnico de las reparaciones se conserva sin datos identificativos.
+          Elimina el nombre, el correo, el centro, las firmas, los códigos de acceso a sus equipos, los accesos al portal y los mensajes del cliente. El historial técnico de las reparaciones se conserva sin datos identificativos.
         </p>
         <Button
           variant="danger"
           disabled={!!c.anonymizedAt}
           loading={anonymize.isPending}
           onClick={async () => {
-            const r = await confirm({ title: 'Anonimizar cliente', message: 'Esta acción es irreversible. Se borrarán el nombre, el correo, el centro, las firmas, los documentos adjuntos y los códigos de acceso. ¿Desea continuar?', danger: true, confirmLabel: 'Anonimizar' });
+            const r = await confirm({ title: 'Anonimizar cliente', message: 'Esta acción es irreversible. Se borrarán el nombre, el correo, el centro, las firmas, los documentos adjuntos, los códigos de acceso y el acceso al portal. ¿Desea continuar?', danger: true, confirmLabel: 'Anonimizar' });
             if (r.confirmed) anonymize.mutate();
           }}
         >

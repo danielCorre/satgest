@@ -8,8 +8,9 @@ import { useSetupStatus } from './Setup';
 
 /** Destino tras iniciar sesión: cambio de contraseña obligatorio, página solicitada o inicio según el rol. */
 function destination(u: SessionUser, from?: string) {
-  if (u.mustChangePassword) return '/perfil';
-  return from || (u.permissions?.includes('dashboard.view') ? '/' : '/tickets');
+  if (u.mustChangePassword) return u.role === 'CLIENTE' ? '/portal/perfil' : '/perfil';
+  const home = u.role === 'CLIENTE' ? '/portal' : u.permissions?.includes('dashboard.view') ? '/' : '/tickets';
+  return from && (u.role === 'CLIENTE' ? from.startsWith('/portal') : !from.startsWith('/portal')) ? from : home;
 }
 
 export function LoginPage() {

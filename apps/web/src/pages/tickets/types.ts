@@ -41,6 +41,7 @@ export interface TicketDetail {
   overdue: boolean;
   requireQualityControl: boolean;
   allowedTransitions: Transition[];
+  unreadClientMessages: number;
   totals: { minutes: number; materialsPrice: number };
   client: { id: string; code: string; name: string; email: string | null; center: string | null; anonymizedAt: string | null };
   device: {
@@ -84,6 +85,7 @@ export interface TicketDetail {
     addedBy: { name: string } | null;
   }[];
   attachments: Attachment[];
+  messages: { id: string; fromClient: boolean; body: string; readAt: string | null; createdAt: string; author: { id: string; name: string } | null }[];
   quotes: { id: string; number: string; status: string; total: number; issueDate: string; validUntil: string }[];
   warranty: { id: string; startDate: string; endDate: string; status: string; terms: string | null } | null;
   warrantyClaim: { id: string; endDate: string; ticket: { id: string; number: string } } | null;

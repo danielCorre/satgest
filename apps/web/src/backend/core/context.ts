@@ -21,6 +21,10 @@ export interface Profile {
   /** Segundos (epoch): las sesiones iniciadas antes quedan anuladas. */
   revokedAt?: number | null;
   timer?: { ticketId: string; number: string; entryId: string; startedAt: string } | null;
+  /** Solo usuarios del portal (rol CLIENTE): cliente al que pertenecen. */
+  clientId?: string | null;
+  /** Aceptación del aviso de privacidad en el primer acceso al portal. */
+  privacyAcceptedAt?: string | null;
 }
 
 export interface EmulatorHosts {

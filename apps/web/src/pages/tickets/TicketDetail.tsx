@@ -4,7 +4,7 @@ import { Check, Clock, FileText, Pencil, Printer, ShieldCheck, Tag, Truck, UserC
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AttachmentGallery } from '@/components/Attachments';
-import { Alert, Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Loading, PageHeader, Tabs, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, Checkbox, DataTable, DefinitionList, EmptyState, ErrorState, Loading, PageHeader, Tabs, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth, useUser } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMoney } from '@/lib/format';
@@ -24,7 +24,7 @@ import { AccessCodePanel, AssignModal, DeliverModal, EditTicketModal, QcModal, S
 import { TicketWork, useCanWork } from './TicketWork';
 import type { TicketDetail, Transition } from './types';
 
-type Tab = 'resumen' | 'trabajo' | 'economico' | 'archivos' | 'historial';
+type Tab = 'resumen' | 'trabajo' | 'economico' | 'archivos' | 'mensajes' | 'historial';
 
 export function TicketDetailPage() {
   const { id = '' } = useParams();
@@ -163,6 +163,7 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
           { value: 'trabajo', label: 'Trabajo técnico', count: t.tests.length + t.materials.length },
           { value: 'economico', label: 'Presupuestos', count: t.quotes.length, hidden: !can('quotes.view') },
           { value: 'archivos', label: 'Fotos y documentos', count: t.attachments.length },
+          { value: 'mensajes', label: 'Mensajes con el cliente', count: t.unreadClientMessages },
           { value: 'historial', label: 'Historial' },
         ]}
       />
@@ -187,6 +188,7 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
           />
         </Card>
       )}
+      {tab === 'mensajes' && <Messages t={t} />}
       {tab === 'historial' && <History t={t} />}
 
       <StatusModal ticket={t} transition={transition} onClose={() => setTransition(null)} />
@@ -384,14 +386,74 @@ function Economic({ t }: { t: TicketDetail }) {
   );
 }
 
+function Messages({ t }: { t: TicketDetail }) {
+  const { can } = useAuth();
+  const canWork = useCanWork(t);
+  const [body, setBody] = useState('');
+  const [notify, setNotify] = useState(true);
+  const send = useAction(() => api.post(`/tickets/${t.id}/messages`, { body, notify }), {
+    success: notify ? 'Mensaje enviado y avisado al cliente por correo' : 'Mensaje enviado al portal del cliente',
+    invalidate: [['ticket', t.id], ['communications'], ['tickets']],
+    onSuccess: () => setBody(''),
+  });
+  const markRead = useAction(() => api.post(`/tickets/${t.id}/messages/read`), { invalidate: [['ticket', t.id], ['tickets']] });
+  const canSend = (can('tickets.update') || canWork) && !t.client.anonymizedAt;
+  return (
+    <Card
+      title="Conversación con el cliente"
+      actions={
+        t.unreadClientMessages > 0 && (
+          <Button size="sm" onClick={() => markRead.mutate()} loading={markRead.isPending}>
+            Marcar como leídos
+          </Button>
+        )
+      }
+    >
+      <p className="mb-3 text-xs text-slate-500">El cliente ve estos mensajes en el portal de clientes y puede responder desde allí.</p>
+      {t.messages.length ? (
+        <ul className="mb-4 space-y-2">
+          {t.messages.map((m) => (
+            <li key={m.id} className={clsx('flex', m.fromClient ? 'justify-start' : 'justify-end')}>
+              <div className={clsx('max-w-[80%] rounded-lg px-3 py-2 text-sm', m.fromClient ? 'bg-slate-100' : 'bg-action-600 text-white')}>
+                <p className="whitespace-pre-line">{m.body}</p>
+                <p className={clsx('mt-1 text-[11px]', m.fromClient ? 'text-slate-500' : 'text-action-100')}>
+                  {m.fromClient ? 'Cliente' : m.author?.name} · {fmtDateTime(m.createdAt)}
+                  {m.fromClient && !m.readAt && <b className="ml-1 text-amber-700">· nuevo</b>}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title="Sin mensajes" />
+      )}
+      {canSend && (
+        <div className="space-y-2 border-t border-slate-100 pt-3">
+          <Textarea rows={3} placeholder="Escriba un mensaje para el cliente…" value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Checkbox label="Avisar también al cliente por correo electrónico" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
+            <Button variant="primary" disabled={!body.trim()} loading={send.isPending} onClick={() => send.mutate()}>
+              Enviar
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function History({ t }: { t: TicketDetail }) {
   const { can } = useAuth();
   const canWork = useCanWork(t);
   const [note, setNote] = useState('');
-  const add = useAction(() => api.post(`/tickets/${t.id}/notes`, { content: note }), {
+  const [isPublic, setIsPublic] = useState(false);
+  const add = useAction(() => api.post(`/tickets/${t.id}/notes`, { content: note, isPublic }), {
     success: 'Nota añadida',
     invalidate: [['ticket', t.id]],
-    onSuccess: () => setNote(''),
+    onSuccess: () => {
+      setNote('');
+      setIsPublic(false);
+    },
   });
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -413,7 +475,8 @@ function History({ t }: { t: TicketDetail }) {
         {(can('tickets.update') || canWork) && (
           <div className="mb-4 space-y-2 rounded-md bg-slate-50 p-3">
             <Textarea rows={2} placeholder="Añadir una nota al historial…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <div className="flex items-center justify-end">
+            <div className="flex items-center justify-between">
+              <Checkbox label="Visible para el cliente en el portal" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
               <Button size="sm" variant="primary" disabled={!note.trim()} loading={add.isPending} onClick={() => add.mutate()}>
                 Añadir nota
               </Button>
@@ -427,6 +490,7 @@ function History({ t }: { t: TicketDetail }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge>{ACTIVITY[a.type] ?? a.type}</Badge>
+                  {a.isPublic && <Badge tone="blue">Visible cliente</Badge>}
                   <span className="text-xs text-slate-500">{a.user?.name ?? 'Sistema'}</span>
                 </div>
                 <p className="mt-1 text-sm whitespace-pre-line text-slate-700">{a.content}</p>

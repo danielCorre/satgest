@@ -15,6 +15,9 @@ type Ref = { id: string; name: string } | null;
 export interface TicketDoc {
   id: string;
   number: string;
+  trackingCode: string;
+  /** Vista del ticket para el portal del cliente: `tracking/{number}_{trackingCode}` (no es pública). */
+  trackingId: string;
   /** Fragmento del índice resumen (mes de entrada). */
   indexKey: string;
   clientId: string;
@@ -64,6 +67,7 @@ export interface TicketDoc {
   qcAt: string | null;
   qcNotes: string | null;
   overdueNotifiedAt: string | null;
+  unreadClientMessages: number;
   createdAt: string;
   updatedAt: string;
   statusHistory: { id: string; fromStatus: TicketStatus | null; toStatus: TicketStatus; comment: string | null; createdAt: string; user: Ref }[];
@@ -313,6 +317,7 @@ export interface TicketSummary {
   assignedTechId: string | null;
   branchId: string | null;
   departmentId: string | null;
+  unreadClientMessages: number;
   client: { id: string; name: string; code: string; center: string | null };
   device: { id: string; brand: string; model: string; serialNumber: string | null; category: { name: string } };
   assignedTech: { id: string; name: string; color: string | null } | null;
@@ -349,6 +354,7 @@ export function summarize(t: TicketDoc): TicketSummary {
     assignedTechId: t.assignedTechId,
     branchId: t.branchId,
     departmentId: t.departmentId,
+    unreadClientMessages: t.unreadClientMessages ?? 0,
     client: { id: t.client.id, name: t.client.name, code: t.client.code, center: t.client.center ?? null },
     device: { id: t.device.id, brand: t.device.brand, model: t.device.model, serialNumber: t.device.serialNumber, category: { name: t.device.category.name } },
     assignedTech: t.assignedTech,
@@ -371,12 +377,61 @@ export const ticketIndex = (ctx: Ctx) => {
 export const isOverdue = (t: { estimatedDate: string | null; status: TicketStatus }) =>
   !!t.estimatedDate && new Date(t.estimatedDate).getTime() < Date.now() && WORKSHOP_STATUSES.includes(t.status);
 
-/** Guarda el ticket completo y su resumen en la misma escritura. */
+// ───────────────────────── Vista del cliente (portal) ─────────────────────────
+
+/** Lo que ve el cliente de su reparación en el portal. Sin notas internas, costes ni códigos. */
+export function publicView(t: TicketDoc) {
+  const rep = t.technicalReport;
+  const showAll = ['ENTREGADO', 'PENDIENTE_RECOGIDA', 'REPARADO'].includes(t.status);
+  return {
+    ticketId: t.id,
+    number: t.number,
+    clientId: t.clientId,
+    deviceId: t.deviceId,
+    status: t.status,
+    statusLabel: TICKET_STATUS_LABELS[t.status],
+    receivedAt: t.receivedAt,
+    estimatedDate: t.estimatedDate,
+    deliveredAt: t.deliveredAt,
+    problemDescription: t.problemDescription,
+    publicNotes: t.publicNotes,
+    accessoriesReceived: t.accessoriesReceived,
+    outcome: t.outcome,
+    isWarranty: t.isWarranty,
+    anonymized: !!t.client.anonymizedAt,
+    device: { id: t.device.id, category: t.device.category.name, brand: t.device.brand, model: t.device.model, serialNumber: t.device.serialNumber },
+    report: rep
+      ? showAll
+        ? { diagnosis: rep.diagnosis, solution: rep.solution, recommendations: rep.recommendations, finalResult: rep.finalResult }
+        : { diagnosis: rep.diagnosis, solution: null, recommendations: null, finalResult: null }
+      : null,
+    history: t.statusHistory.map((h) => ({ status: h.toStatus, label: TICKET_STATUS_LABELS[h.toStatus], at: h.createdAt })),
+    attachments: t.attachments.filter((a) => a.isPublic).map((a) => ({ id: a.id, kind: a.kind, filename: a.filename, mimeType: a.mimeType, caption: a.caption })),
+    warranty: t.warranty ? { startDate: t.warranty.startDate, endDate: t.warranty.endDate, status: t.warranty.status, terms: t.warranty.terms } : null,
+    updatedAt: t.updatedAt,
+  };
+}
+
+/**
+ * Vista del portal de los tickets creados sin ella (periodo de uso solo interno): identificador
+ * fijo derivado del del ticket, para que varias sesiones que lo preparen a la vez coincidan.
+ * Lo protegen las reglas (solo lo leen el personal y el cliente del ticket).
+ */
+export function ensureTracking(t: TicketDoc) {
+  if (t.trackingId) return false;
+  t.trackingCode = t.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase();
+  t.trackingId = `${t.number}_${t.trackingCode}`;
+  return true;
+}
+
+/** Guarda el ticket completo, su resumen y la vista del portal en la misma escritura. */
 export function saveTicket(w: Writer, ctx: Ctx, t: TicketDoc, opts: { touch?: boolean } = {}) {
   if (opts.touch !== false) t.updatedAt = nowIso();
+  ensureTracking(t);
   const { id: _id, ...data } = t;
   w.set(ref(ctx, 'tickets', t.id), data);
   ticketIndex(ctx).put(w, t.indexKey, t.id, summarize(t));
+  w.set(ref(ctx, 'tracking', t.trackingId), publicView(t), { merge: true });
 }
 
 /** Fragmento mensual del índice (AAAA-MM): cada documento queda muy por debajo de 1 MiB. */

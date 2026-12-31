@@ -10,7 +10,7 @@ export class FileResult {
   ) {}
 }
 
-export type Access = 'public' | 'auth' | 'staff';
+export type Access = 'public' | 'auth' | 'staff' | 'client';
 
 export interface Req<B = any> {
   ctx: Ctx;
@@ -77,6 +77,8 @@ export class Router {
     const user = ctx.user;
     if (route.access !== 'public') {
       if (!user) throw unauthorized();
+      if (route.access === 'staff' && user.role === 'CLIENTE') throw forbidden();
+      if (route.access === 'client' && user.role !== 'CLIENTE') throw forbidden('Acceso exclusivo para clientes');
       if (route.perms.length && !route.perms.some((p) => hasPermission(user.role, p))) throw forbidden();
     }
     try {

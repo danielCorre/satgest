@@ -40,7 +40,7 @@ export const companySchema = z.object({
   notifyByEmail: z.boolean(),
 });
 
-/** Datos de la entidad visibles sin sesión (cabecera de las pantallas de acceso e instalación). */
+/** Datos de la entidad visibles sin sesión (pantallas de acceso) y textos legales del portal. */
 export function writePublicCompany(w: Writer, ctx: Ctx, c: Company, logo?: string | null) {
   w.set(
     ref(ctx, 'public', 'company'),
@@ -56,10 +56,11 @@ export function writePublicCompany(w: Writer, ctx: Ctx, c: Company, logo?: strin
       hasLogo: !!c.logoFileId,
       logoVersion: c.logoFileId,
       updatedAt: nowIso(),
-      // Restos de versiones con entrada pública de solicitudes: ya no se publican.
+      // Textos que el cliente ve en el portal (privacidad y condiciones del presupuesto).
+      privacyNotice: c.privacyNotice,
+      quoteConditions: c.quoteConditions,
+      // Resto de versiones con entrada pública de solicitudes: ya no se publica.
       categories: deleteField(),
-      privacyNotice: deleteField(),
-      quoteConditions: deleteField(),
       ...(logo !== undefined ? { logo } : {}),
     },
     { merge: true },
@@ -94,11 +95,11 @@ const deptSchema = z.object({ name: reqStr(100), description: optStr(300), activ
 const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 20);
 
 export function registerSettings(r: Router) {
-  /** Nombre y logotipo de la entidad para la pantalla de acceso (sin datos internos). */
+  /** Nombre, logotipo y textos legales de la entidad (pantalla de acceso y portal; sin datos internos). */
   r.get('/public/company', { access: 'public' }, async ({ ctx }) => {
     const s = await getDoc(doc(ctx.db, 'public', 'company'));
     if (!s.exists()) return { name: 'Servicio técnico', legalName: '', phone: null, email: null, website: null, address: '', hasLogo: false, logo: null, installed: false };
-    const { categories: _c, privacyNotice: _p, quoteConditions: _q, ...rest } = plain(s.data());
+    const { categories: _c, ...rest } = plain(s.data());
     return { ...rest, installed: true };
   });
 

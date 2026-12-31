@@ -6,6 +6,8 @@ import { useAuth } from './auth';
 const STALE = 5 * 60_000;
 
 export interface PublicCompany {
+  privacyNotice?: string;
+  quoteConditions?: string;
   name: string;
   legalName: string;
   phone: string | null;

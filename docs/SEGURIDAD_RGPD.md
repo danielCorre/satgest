@@ -12,7 +12,7 @@ Este documento resume las medidas técnicas que incorpora la aplicación. No sus
 | Componente | Qué contiene |
 |---|---|
 | GitHub Pages | Solo la interfaz (código público, sin datos ni credenciales) |
-| Firebase Authentication | Cuentas del personal: correo, nombre y contraseña (guardada por Google con un algoritmo de derivación de claves, nunca en claro). Los clientes no tienen cuenta |
+| Firebase Authentication | Cuentas del personal y de los clientes con acceso al portal: correo, nombre y contraseña (guardada por Google con un algoritmo de derivación de claves, nunca en claro) |
 | Cloud Firestore | Todos los datos de la aplicación, en la ubicación elegida al crear la base (recomendado: Europa) |
 | Navegador de cada persona | La sesión de Firebase y los datos que esté consultando, en memoria (la caché de Firestore no se guarda en el disco) |
 
@@ -44,7 +44,7 @@ Google actúa como encargado del tratamiento. Acepte las condiciones de tratamie
 
 - La web lleva una **política de seguridad de contenidos** (CSP) que solo permite ejecutar sus propios scripts y conectar con Firebase, para que un script ajeno no pueda leer la sesión ni enviar datos a otro sitio.
 - Los enlaces de los correos de Firebase (elegir o restablecer contraseña) son de un solo uso y caducan.
-- No hay páginas públicas con datos: sin sesión solo se ve la pantalla de acceso, con el nombre y el logotipo de la entidad. No existen portal de clientes, consulta pública ni formularios de entrada.
+- No hay páginas públicas con datos: sin sesión solo se ve la pantalla de acceso, con el nombre y el logotipo de la entidad. No existen consulta pública ni formularios de entrada; el portal de clientes exige cuenta.
 
 ## Control de acceso por roles
 
@@ -54,8 +54,18 @@ Google actúa como encargado del tratamiento. Acepte las condiciones de tratamie
 | Recepción | Clientes, equipos, tickets (alta, entrega y cancelación), presupuestos y comunicaciones; no accede a informes ni administración |
 | Técnico | Panel de taller con sus tickets asignados o sin asignar; ficha técnica, tiempos, materiales y pruebas; no accede a informes ni administración |
 | Responsable técnico | Lo del técnico sobre todos los tickets, más asignación, control de calidad, envío de presupuestos e informes |
+| Cliente | Solo el portal: sus reparaciones, presupuestos y equipos, y los mensajes con el servicio técnico |
 
-El administrador también trabaja como técnico (se le pueden asignar reparaciones). Solo hay cuentas del personal: la aplicación no permite crear cuentas de cliente. Las cuentas de cliente que se crearon con el antiguo portal ya no pueden entrar (al intentarlo ven «Su cuenta no tiene acceso a esta aplicación») ni aparecen en Usuarios; bórrelas en la consola de Firebase → **Authentication → Usuarios**.
+El administrador también trabaja como técnico (se le pueden asignar reparaciones).
+
+**Portal de clientes**
+
+- Las cuentas de cliente las crean recepción o administración desde la ficha del cliente (**Acceso al portal**), nunca desde Usuarios. El cliente recibe un correo de Firebase con un enlace de un solo uso para elegir su contraseña.
+- En el primer acceso debe aceptar la «Información básica de protección de datos»; la fecha queda en su perfil.
+- El cliente no lee ningún documento del personal: ve copias sin observaciones internas, costes, técnicos ni códigos de acceso, y solo las que llevan su cliente. Las notas del historial y las fotos solo le llegan si el personal las marca como «Visible para el cliente».
+- La vista de cada reparación no es pública: no hay consulta con número y código, y las reglas solo la dejan leer al personal y al cliente al que pertenece.
+- Lo que envía (mensajes, aprobación o rechazo del presupuesto) lo validan las reglas: solo en sus reparaciones, una respuesta por presupuesto, si está pendiente y en plazo. La respuesta queda registrada con su nombre, la fecha y el navegador.
+- Desactivar el acceso cierra su sesión al momento. Una cuenta de cliente sin ficha vinculada no puede entrar.
 
 - La interfaz oculta lo que el rol no puede usar, pero **la barrera de seguridad son las reglas de Firestore** ([`firestore.rules`](../firestore.rules)): se evalúan en los servidores de Google en cada lectura y escritura, y no se pueden saltar modificando la web.
 - Sin sesión no se puede leer ni escribir nada salvo `public/company`; el resto de rutas de Firestore está cerrado.
@@ -78,7 +88,7 @@ El PIN, la contraseña o el patrón de desbloqueo que deja el cliente:
 
 ## Archivos (fotos, firmas, documentos)
 
-- Se guardan en Firestore, troceados; solo los lee el personal.
+- Se guardan en Firestore, troceados; los lee el personal y, si se marcan como «Visible para el cliente», el cliente de esa reparación desde el portal. Las firmas no se muestran en el portal.
 - Se aceptan JPG, PNG, WEBP y PDF, de hasta 5 MB. El tipo real se detecta por el contenido, no por la extensión.
 - Las fotos se reducen y se vuelven a codificar en el navegador antes de subirlas: se corrige la orientación y **se eliminan los metadatos EXIF**, incluida la geolocalización.
 
@@ -105,7 +115,7 @@ La ficha del cliente solo guarda lo necesario para atender la reparación y avis
 | Dato | Para qué |
 |---|---|
 | Nombre y apellidos | Identificar a quien entrega y recoge el equipo |
-| Correo electrónico (opcional) | Enviarle los avisos de su reparación |
+| Correo electrónico (opcional) | Enviarle los avisos de su reparación y, si se le da acceso, usarlo como usuario del portal |
 | Centro o departamento (opcional) | Localizar a la persona dentro de la entidad |
 | Observaciones internas (opcional) | Notas del personal |
 
@@ -117,8 +127,8 @@ Si se actualiza desde una versión anterior que recogía más datos, esos campos
 
 | Derecho | Cómo se ejerce |
 |---|---|
-| Información | El texto «Información básica de protección de datos» (Configuración → Taller y documentos) se imprime en el resguardo de depósito y en los presupuestos. Revise su contenido con la persona delegada de protección de datos |
-| Acceso y portabilidad | En la ficha del cliente, «Exportar datos» descarga en JSON todos sus datos: ficha, equipos, tickets (historial de estados, informe técnico y materiales), presupuestos y comunicaciones |
+| Información | El texto «Información básica de protección de datos» (Configuración → Taller y documentos) se imprime en el resguardo de depósito y en los presupuestos, y el cliente lo acepta en su primer acceso al portal. Revise su contenido con la persona delegada de protección de datos |
+| Acceso y portabilidad | En la ficha del cliente, «Exportar datos» descarga en JSON todos sus datos: ficha, equipos, tickets (historial de estados, informe técnico y materiales), presupuestos, comunicaciones y mensajes del portal. El cliente con acceso al portal también consulta allí sus reparaciones y presupuestos |
 | Rectificación | Edición de la ficha del cliente (auditada) |
 | Supresión | Si el cliente no tiene historial, se puede eliminar. Si lo tiene, se **anonimiza** (ver abajo) |
 | Oposición a comunicaciones | Quitar el correo de la ficha: sin correo no se prepara ningún aviso |
@@ -129,7 +139,8 @@ Si se actualiza desde una versión anterior que recogía más datos, esos campos
 - quita su nombre de los equipos, tickets y presupuestos donde estaba copiado;
 - borra los códigos de acceso y el nombre de quien recogió el equipo;
 - borra las **firmas** de recepción y entrega y los **documentos** adjuntos;
-- vacía el texto de las comunicaciones.
+- vacía el texto de las comunicaciones;
+- desactiva y desvincula las cuentas del portal y borra los mensajes que escribió el cliente.
 
 Se conservan el historial técnico y las fotos técnicas de los equipos, ya sin vínculo con la persona. La operación queda en la auditoría.
 

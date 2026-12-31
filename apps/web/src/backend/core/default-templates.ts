@@ -14,7 +14,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateEvent, { EMAIL: Tpl }> = {
   TICKET_ABIERTO: {
     EMAIL: {
       subject: 'Hemos recibido su equipo · {{ticket_numero}}',
-      body: 'Hola {{cliente_nombre}},\n\nHemos registrado la reparación {{ticket_numero}} de su equipo {{equipo}} con fecha {{fecha_entrada}}.\n\nAvería indicada: {{ticket_problema}}\nFecha estimada: {{fecha_estimada}}\n\nLe avisaremos por correo de cada novedad.\n\n{{empresa_nombre}}',
+      body: 'Hola {{cliente_nombre}},\n\nHemos registrado la reparación {{ticket_numero}} de su equipo {{equipo}} con fecha {{fecha_entrada}}.\n\nAvería indicada: {{ticket_problema}}\nFecha estimada: {{fecha_estimada}}\n\nLe avisaremos por correo de cada novedad.{{#portal_url}} También puede seguir la reparación en el portal de clientes: {{portal_url}}{{/portal_url}}\n\n{{empresa_nombre}}',
     },
   },
   DIAGNOSTICO_COMPLETADO: {
@@ -26,7 +26,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateEvent, { EMAIL: Tpl }> = {
   PRESUPUESTO_ENVIADO: {
     EMAIL: {
       subject: 'Presupuesto {{presupuesto_numero}}{{#ticket_numero}} · {{ticket_numero}}{{/ticket_numero}}',
-      body: 'Hola {{cliente_nombre}},\n\nLe enviamos el presupuesto {{presupuesto_numero}} por importe de {{presupuesto_total}}{{#equipo}} para la reparación de su equipo {{equipo}}{{/equipo}}.\n\nEs válido hasta el {{presupuesto_validez}}. Para aceptarlo o rechazarlo, responda a este correo.\n\n{{empresa_nombre}}',
+      body: 'Hola {{cliente_nombre}},\n\nLe enviamos el presupuesto {{presupuesto_numero}} por importe de {{presupuesto_total}}{{#equipo}} para la reparación de su equipo {{equipo}}{{/equipo}}.\n\nEs válido hasta el {{presupuesto_validez}}. {{#portal_url}}Puede consultarlo y aceptarlo o rechazarlo en el portal de clientes: {{portal_url}}{{/portal_url}}{{^portal_url}}Para aceptarlo o rechazarlo, responda a este correo.{{/portal_url}}\n\n{{empresa_nombre}}',
     },
   },
   PRESUPUESTO_APROBADO: {
@@ -57,6 +57,12 @@ export const DEFAULT_TEMPLATES: Record<TemplateEvent, { EMAIL: Tpl }> = {
     EMAIL: {
       subject: 'Equipo entregado · {{ticket_numero}}',
       body: 'Hola {{cliente_nombre}},\n\nLe confirmamos la entrega de su equipo {{equipo}} ({{ticket_numero}}).\n\nSi tiene cualquier incidencia con la reparación, responda a este correo.\n\n{{empresa_nombre}}',
+    },
+  },
+  MENSAJE_SAT: {
+    EMAIL: {
+      subject: 'Mensaje del servicio técnico · {{ticket_numero}}',
+      body: 'Hola {{cliente_nombre}},\n\nTiene un nuevo mensaje del servicio técnico sobre la reparación {{ticket_numero}}:\n\n{{mensaje}}\n\n{{#portal_url}}Puede responder desde el portal de clientes: {{portal_url}}{{/portal_url}}{{^portal_url}}Puede responder a este correo.{{/portal_url}}\n\n{{empresa_nombre}}',
     },
   },
 };

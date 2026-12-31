@@ -26,7 +26,8 @@ registran reparaciones de personas y centros de la propia entidad.
 
 - **No hay servidor propio.** La lógica que antes tenía la API (validación, estados, presupuestos, PDF, avisos) se ejecuta en el navegador de quien usa la aplicación, contra Firestore.
 - **La barrera de seguridad son las reglas de Firestore** ([`firestore.rules`](../firestore.rules)), que Google evalúa en cada lectura y escritura. El código del navegador puede modificarse; las reglas no. Por eso cada permiso importante está en las reglas: quién lee cada colección, quién escribe, qué campos puede cambiar cada rol y qué transiciones puede hacer un técnico.
-- **Nada entra desde fuera.** No hay portal de clientes, consulta pública ni formularios de entrada: las reparaciones las da de alta el personal con sesión iniciada. Sin sesión solo se puede leer `public/company` (nombre, contacto y logotipo de la entidad para la pantalla de acceso); el resto de rutas de Firestore está cerrado.
+- **Nada entra desde fuera sin cuenta.** No hay consulta pública ni formularios de entrada: las reparaciones las da de alta el personal con sesión iniciada. Sin sesión solo se puede leer `public/company` (nombre, contacto, logotipo y textos legales de la entidad); el resto de rutas de Firestore está cerrado.
+- **Portal de clientes con proyecciones.** Un usuario con rol `CLIENTE` (vinculado a una ficha con `clientId`) no lee las colecciones del personal: lee copias sin datos internos que el personal escribe en la misma operación que el original (`portalClients`, `portalDevices`, `portalQuotes` y `tracking/{número}_{código}` con su hilo de mensajes). Las reglas solo le dejan leer las que llevan su `clientId`. Lo que envía el cliente (mensajes, respuestas a presupuestos, primera consulta de un presupuesto) queda en `inbox`, validado por las reglas, y lo registra la siguiente sesión abierta de administración, recepción o responsable técnico (`processor.ts`), con transacciones para no duplicarlo.
 
 ## 2. Backend en el navegador: estructura
 
@@ -43,7 +44,7 @@ apps/web/src/backend/
   modules/
     auth.ts            Inicio de sesión, contraseña, instalación inicial
     users.ts           Personal: alta (Auth + perfil), roles, cierre de sesiones
-    clients.ts         Clientes (nombre, correo, centro y observaciones), exportación y anonimización RGPD
+    clients.ts         Clientes (nombre, correo, centro y observaciones), accesos al portal, exportación y anonimización RGPD
     devices.ts         Equipos, fotos, etiqueta
     tickets-core.ts    Ticket, numeración, máquina de estados, resúmenes e índices
     tickets.ts         Rutas de tickets: alta, asignación, estados, entrega, código de acceso…
@@ -51,7 +52,8 @@ apps/web/src/backend/
     quotes-core.ts     Presupuesto y totales (sin impuestos)
     quotes.ts          Rutas de presupuestos: borrador, envío, decisión, PDF
     notifications.ts   Avisos internos y comunicaciones a clientes (plantillas, envío manual)
-    processor.ts       Tareas automáticas
+    portal.ts          Rutas del portal de clientes (solo con rol Cliente): reparaciones, presupuestos, equipos, mensajes
+    processor.ts       Bandeja del portal y tareas automáticas
     analytics.ts, export.ts   Panel, informes, búsqueda global, Excel/CSV, auditoría
     settings.ts        Configuración, catálogos, plantillas, logotipo
     files.ts           Archivos en Firestore (troceados), reducción de fotos
@@ -65,7 +67,7 @@ La interfaz llama a `api.get('/tickets')`, `api.post('/tickets/123/status', …)
 
 ```
 apps/web/src/
-  App.tsx              Rutas (personal, acceso e instalación) y guardas por rol
+  App.tsx              Rutas (personal, portal, acceso e instalación) y guardas por rol
   lib/                 api (llamadas al backend local), auth (sesión y refresco en vivo), consultas…
   layouts/             Personal y pantallas sin sesión
   pages/               Pantallas por módulo
@@ -77,7 +79,7 @@ Cuando otra persona cambia datos, los índices en vivo avisan a la interfaz y la
 
 ## 4. Roles y permisos
 
-Solo hay cuentas del personal; los clientes no tienen cuenta. El administrador también trabaja como técnico: aparece en la lista de técnicos y se le pueden asignar reparaciones.
+El administrador también trabaja como técnico: aparece en la lista de técnicos y se le pueden asignar reparaciones. Las cuentas de cliente no se crean en **Usuarios**, sino desde la ficha de cada cliente (pestaña **Acceso al portal**), y solo entran en el portal.
 
 | Permiso / Rol                               | Admin | Recepción | Técnico | Resp. técnico |
 |---------------------------------------------|:-----:|:---------:|:-------:|:-------------:|
@@ -96,6 +98,8 @@ Solo hay cuentas del personal; los clientes no tienen cuenta. El administrador t
 | Presupuestos: crear borrador                | ✔ | ✔ | ✔ | ✔ |
 | Presupuestos: enviar y registrar la respuesta | ✔ | ✔ |   | ✔ |
 | Comunicaciones a clientes                   | ✔ | ✔ |   | ✔ |
+| Dar y quitar acceso al portal               | ✔ | ✔ |   |   |
+| Mensajes con el cliente                     | ✔ | ✔ | asignadas | ✔ |
 | Panel de control                            | ✔ | ✔ | sus reparaciones | ✔ |
 | Informes                                    | ✔ |   |   | ✔ |
 | Usuarios, configuración, plantillas, auditoría, copias | ✔ |   |   |   |
@@ -110,6 +114,7 @@ Dónde se aplica cada permiso:
   - los códigos de acceso (`secrets`) solo los leen recepción, responsables, administración y el técnico asignado; nadie puede listarlos;
   - la numeración (`counters`) solo avanza de uno en uno;
   - la auditoría solo admite añadir registros, con la hora del servidor y el usuario real;
+  - un cliente solo lee las proyecciones con su `clientId` y los archivos marcados como visibles de sus reparaciones; solo escribe mensajes en el hilo de sus reparaciones y respuestas en la bandeja (una por presupuesto, si está pendiente y en plazo); no puede cambiar su rol ni su cliente;
   - sin sesión solo se lee `public/company`; cualquier otra ruta está cerrada.
 
 Las transiciones de estado dependen también del rol (`tickets-core.ts`, `TRANSITIONS`).
@@ -132,7 +137,7 @@ RECIBIDO ─► PENDIENTE_DIAGNOSTICO ─► EN_DIAGNOSTICO ─┬─► PENDIEN
 ```
 
 * Cada cambio queda en el historial de estados del ticket (estado anterior, nuevo, usuario, fecha y comentario) y en la línea de tiempo (`tickets/{id}/activities`).
-* Transiciones automáticas: enviar presupuesto → `PRESUPUESTO_ENVIADO` (también desde `RECIBIDO` o `PENDIENTE_DIAGNOSTICO`, para el presupuesto directo en mostrador); el personal puede marcarlo como `PENDIENTE_APROBACION` mientras espera la respuesta; al registrar la aceptación → `PRESUPUESTO_APROBADO`.
+* Transiciones automáticas: enviar presupuesto → `PRESUPUESTO_ENVIADO` (también desde `RECIBIDO` o `PENDIENTE_DIAGNOSTICO`, para el presupuesto directo en mostrador); cuando el cliente lo abre por primera vez en el portal (o el personal lo marca) → `PENDIENTE_APROBACION`; al registrar la aceptación (del portal o del personal) → `PRESUPUESTO_APROBADO`.
 * Al entregar un equipo reparado se crea automáticamente la **garantía** de la reparación.
 * Ciertos cambios preparan avisos al cliente según las plantillas configuradas.
 
@@ -141,19 +146,22 @@ RECIBIDO ─► PENDIENTE_DIAGNOSTICO ─► EN_DIAGNOSTICO ─┬─► PENDIEN
 | Colección | Contenido | Quién la lee |
 |---|---|---|
 | `config/company`, `config/catalog` | Datos de la entidad y ajustes; sedes, departamentos, tipos de equipo | Personal |
-| `public/company` | Nombre, contacto y logotipo de la entidad (pantalla de acceso) | Cualquiera |
+| `public/company` | Nombre, contacto, logotipo y textos legales de la entidad (pantalla de acceso y portal) | Cualquiera |
 | `templates/{evento_canal}` | Plantillas de mensajes | Personal |
-| `users/{uid}` (+ `notifications`) | Perfil: rol, activo, sede, color, cronómetro, `revokedAt` | La propia persona y el personal |
+| `users/{uid}` (+ `notifications`) | Perfil: rol, activo, sede, color, cronómetro, `revokedAt`; en los clientes, `clientId` y aceptación de la privacidad | La propia persona y el personal |
 | `clients/{id}`, `clientIndex/{0..7}` | Fichas de cliente (nombre, correo, centro, observaciones) y su índice resumido | Personal |
 | `devices/{id}`, `deviceIndex/{0..7}` | Equipos y su índice | Personal |
 | `tickets/{id}` (+ `activities`), `ticketIndex/{AAAA-MM}` | Tickets completos y su índice mensual resumido | Personal (técnico: asignados o sin asignar) |
 | `secrets/{ticketId}` | Código de acceso al equipo | Recepción, responsables, administración y el técnico asignado |
 | `quotes/{id}`, `quoteIndex/{AAAA-MM}` | Presupuestos (importes sin impuestos) y su índice | Personal |
-| `files/{id}` (+ `chunks`) | Fotos, firmas y documentos en trozos de menos de 1 MB | Personal |
+| `files/{id}` (+ `chunks`) | Fotos, firmas y documentos en trozos de menos de 1 MB | Personal; el cliente, los suyos marcados como visibles |
+| `portalClients/{id}`, `portalDevices/{id}`, `portalQuotes/{id}` | Lo que ve el cliente de su ficha, sus equipos y sus presupuestos enviados | Personal y el cliente al que pertenecen |
+| `tracking/{número}_{código}` (+ `messages`) | Vista de cada reparación para el portal (estado, historial, notas y fotos visibles, informe, presupuestos) y mensajes con el cliente | Personal y el cliente al que pertenece (no es pública) |
+| `inbox/{id}` | Mensajes, respuestas a presupuestos y primeras consultas enviadas desde el portal, hasta que las registra el personal | Recepción, responsables y administración |
 | `outbox/{id}` | Comunicaciones a clientes y su estado (pendiente, enviada, descartada) | Personal |
 | `audit/{id}` | Auditoría (solo añadir) | Administración |
 | `counters/{clave}` | Numeración correlativa (tickets, clientes, presupuestos) | Personal |
-| `meta/setup`, `meta/maintenance`, `backups/{id}` | Instalación, tareas automáticas, registro de copias | Según el caso |
+| `meta/setup`, `meta/maintenance`, `meta/portal`, `backups/{id}` | Instalación, tareas automáticas, preparación inicial del portal, registro de copias | Según el caso |
 
 Los listados (tickets, clientes, equipos, presupuestos) se leen de índices resumidos y se mantienen en memoria con actualizaciones en vivo: abrir una lista no vuelve a leer cada documento, lo que mantiene el consumo dentro de la cuota gratuita.
 
@@ -164,7 +172,8 @@ Los listados (tickets, clientes, equipos, presupuestos) se leen de índices resu
 | Firebase en plan Spark, sin servidor | Coste cero y sin mantenimiento de servidores; GitHub Pages sirve la web |
 | Lógica en el navegador con rutas REST | Las pantallas se reutilizan sin cambios y la lógica queda en módulos probados |
 | Reglas de Firestore como barrera de seguridad | Son lo único que no puede alterar quien manipula el navegador |
-| Sin entradas externas | Solo se atienden reparaciones de la propia entidad; sin portal ni formularios públicos no hay nada que exponer ni que validar desde fuera |
+| Sin entradas públicas | Solo se atienden reparaciones de la propia entidad; sin consulta pública ni formularios no hay nada que exponer sin cuenta |
+| Portal con proyecciones y bandeja | El cliente nunca lee los documentos del personal (notas internas, costes, códigos); lo que envía lo valida la regla y lo registra una sesión del personal, sin funciones de servidor |
 | Ficha de cliente mínima | Solo los datos necesarios para avisar y localizar a la persona (nombre, correo, centro); sin DNI, teléfonos ni dirección |
 | Presupuestos sin impuestos | Son internos: sirven para autorizar el gasto, no son facturas |
 | Índices resumidos con actualización en vivo | Listados rápidos y pocas lecturas |

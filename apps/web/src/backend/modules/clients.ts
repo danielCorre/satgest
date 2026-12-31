@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx } from '../core/context';
 import { clientCode, nowIso, plain, ref, shardOf } from '../core/db';
@@ -10,6 +10,7 @@ import { batched, transact, type Tx, type Writer } from '../core/tx';
 import { exportRows } from './export';
 import { deleteFile } from './files';
 import { audit, diff } from './shared';
+import { createAuthUser, revokeNow, sendAccessEmail } from './users';
 import { CLOSED_STATUSES, ticketIndex } from './tickets-core';
 import { DEVICE_SHARDS, deviceIndex, saveDevice, type DeviceDoc } from './devices';
 import { quoteIndex, saveQuote, type QuoteDoc } from './quotes-core';
@@ -69,6 +70,12 @@ export function saveClient(w: Writer, ctx: Ctx, c: ClientDoc) {
   };
   w.set(ref(ctx, 'clients', c.id), data);
   clientIndex(ctx).put(w, shardOf(c.id, CLIENT_SHARDS), c.id, summarize(c));
+  writeClientPortal(w, ctx, c);
+}
+
+/** Lo que ve el propio cliente de su ficha en el portal (sin observaciones internas). */
+export function writeClientPortal(w: Writer, ctx: Ctx, c: ClientDoc) {
+  w.set(ref(ctx, 'portalClients', c.id), { id: c.id, code: c.code, name: c.name, email: c.email ?? null, center: c.center ?? null, updatedAt: c.updatedAt });
 }
 
 export async function getClient(ctx: Ctx, id: string): Promise<ClientDoc> {
@@ -170,11 +177,12 @@ export function registerClients(r: Router) {
 
   r.get('/clients/:id', { perms: ['clients.view'] }, async ({ ctx, params }) => {
     const client = await getClient(ctx, params.id!);
-    const [devSnap, tickets, quotes, catalog] = await Promise.all([
+    const [devSnap, tickets, quotes, catalog, userSnap] = await Promise.all([
       getDocs(query(collection(ctx.db, 'devices'), where('clientId', '==', client.id))),
       ticketIndex(ctx).all(),
       quoteIndex(ctx).all(),
       import('./shared').then((m) => m.getCatalog(ctx)),
+      getDocs(query(collection(ctx.db, 'users'), where('clientId', '==', client.id))),
     ]);
     const own = tickets.filter((t) => t.clientId === client.id);
     const devices = sortBy(
@@ -187,6 +195,10 @@ export function registerClients(r: Router) {
       ...client,
       branch: branch ? { id: branch.id, name: branch.name } : null,
       devices,
+      users: userSnap.docs
+        .map((u) => plain({ ...(u.data() as Record<string, unknown>), id: u.id }) as Record<string, unknown>)
+        .filter((u) => u.role === 'CLIENTE')
+        .map((u) => ({ id: u.id, email: u.email, name: u.name, active: u.active, lastLoginAt: u.lastLoginAt ?? null, createdAt: u.createdAt, activated: !!u.lastLoginAt })),
       stats: {
         openTickets: own.filter((t) => !CLOSED_STATUSES.includes(t.status)).length,
         closedTickets: own.filter((t) => CLOSED_STATUSES.includes(t.status)).length,
@@ -224,9 +236,11 @@ export function registerClients(r: Router) {
     await batched(ctx, (w) => {
       for (const d of devs.docs) {
         w.delete(d.ref);
+        w.delete(ref(ctx, 'portalDevices', d.id));
         deviceIndex(ctx).put(w, shardOf(d.id, DEVICE_SHARDS), d.id, null);
       }
       w.delete(ref(ctx, 'clients', client.id));
+      w.delete(ref(ctx, 'portalClients', client.id));
       clientIndex(ctx).put(w, shardOf(client.id, CLIENT_SHARDS), client.id, null);
     });
     await audit(ctx, { action: 'ELIMINAR', entity: 'Client', entityId: client.id, summary: `${client.code} ${client.name}` });
@@ -254,10 +268,13 @@ export function registerClients(r: Router) {
       anonymizedAt: nowIso(),
     };
     const byClient = (name: string) => getDocs(query(collection(ctx.db, name), where('clientId', '==', client.id)));
-    const [outbox, devices, quotes] = await Promise.all([byClient('outbox'), byClient('devices'), byClient('quotes')]);
+    const [outbox, devices, quotes, users] = await Promise.all([byClient('outbox'), byClient('devices'), byClient('quotes'), byClient('users')]);
     const ref3 = { id: client.id, name: anon.name, code: client.code };
     await batched(ctx, (w) => {
       saveClient(w, ctx, anon);
+      // Usuarios del portal: desactivados y sin datos personales. La cuenta (correo) se borra en la
+      // consola de Firebase → Authentication (docs/SEGURIDAD_RGPD.md).
+      for (const u of users.docs) w.update(u.ref, { active: false, clientId: null, name: 'Usuario eliminado', email: `eliminado-${u.id}`, phone: null, revokedAt: revokeNow() });
       for (const m of outbox.docs) w.update(m.ref, { recipient: '[anonimizado]', body: '[anonimizado]', subject: null, client: { id: client.id, name: anon.name } });
       // El nombre también va copiado en sus equipos y presupuestos (y en sus índices).
       for (const d of devices.docs) saveDevice(w, ctx, { ...(plain(d.data()) as DeviceDoc), id: d.id, client: ref3 });
@@ -281,6 +298,16 @@ export function registerClients(r: Router) {
         }
         saveTicket(tx, ctx, tk);
       });
+      // Mensajes que escribió el cliente en el portal.
+      const trackingId = (await getDoc(doc(ctx.db, 'tickets', t.id))).data()?.trackingId as string | undefined;
+      if (trackingId) {
+        const msgs = await getDocs(query(collection(ctx.db, 'tracking', trackingId, 'messages'), where('fromClient', '==', true)));
+        if (!msgs.empty) {
+          const b = writeBatch(ctx.db);
+          msgs.forEach((m) => b.delete(m.ref));
+          await b.commit();
+        }
+      }
     }
     await audit(ctx, { action: 'ANONIMIZAR', entity: 'Client', entityId: client.id, summary: client.code, changes: { archivosEliminados: personal.length } });
   });
@@ -297,11 +324,13 @@ export function registerClients(r: Router) {
         tickets.docs.map(async (d) => {
           const t = plain(d.data()) as Record<string, unknown>;
           const acts = await getDocs(query(collection(ctx.db, 'tickets', d.id, 'activities'), where('isPublic', '==', true)));
+          const msgs = t.trackingId ? await getDocs(collection(ctx.db, 'tracking', String(t.trackingId), 'messages')) : null;
           return {
             id: d.id,
             ...t,
             accessCode: t.hasAccessCode ? '[protegido]' : null,
             activities: acts.docs.map((a) => plain({ id: a.id, ...a.data() })),
+            messages: msgs?.docs.map((m) => plain({ id: m.id, ...m.data() })) ?? [],
           };
         }),
       ),
@@ -310,6 +339,54 @@ export function registerClients(r: Router) {
     };
     await audit(ctx, { action: 'EXPORTAR_DATOS', entity: 'Client', entityId: client.id, summary: 'Exportación RGPD' });
     return new FileResult(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `datos-${client.code}.json`);
+  });
+
+  // ── Acceso al portal de clientes ──
+
+  /** Crea la cuenta del portal: Firebase envía al cliente un correo para elegir su contraseña. */
+  r.post('/clients/:id/portal-users', { perms: ['clients.portal'] }, async ({ ctx, params, body }) => {
+    const data = parse(z.object({ email: z.string().trim().toLowerCase().email('Correo no válido'), name: reqStr(120) }), body);
+    const client = await getClient(ctx, params.id!);
+    if (client.anonymizedAt || !client.active) throw conflict('El cliente está desactivado o anonimizado');
+    const uid = await createAuthUser(ctx, data.email);
+    const now = nowIso();
+    await batched(ctx, (w) =>
+      w.set(ref(ctx, 'users', uid), {
+        email: data.email,
+        name: data.name,
+        phone: null,
+        role: 'CLIENTE',
+        active: true,
+        clientId: client.id,
+        branchId: null,
+        departmentId: null,
+        color: null,
+        lastLoginAt: null,
+        privacyAcceptedAt: null,
+        revokedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+    await sendAccessEmail(ctx, data.email);
+    await audit(ctx, { action: 'CREAR_ACCESO_PORTAL', entity: 'Client', entityId: client.id, summary: data.email });
+    return { user: { id: uid, email: data.email, name: data.name }, emailSent: true };
+  });
+
+  r.post('/clients/:id/portal-users/:userId/resend', { perms: ['clients.portal'] }, async ({ ctx, params }) => {
+    const s = await getDoc(doc(ctx.db, 'users', params.userId!));
+    if (!s.exists() || s.data().clientId !== params.id || s.data().role !== 'CLIENTE') throw notFound('Usuario');
+    await sendAccessEmail(ctx, s.data().email as string);
+    await audit(ctx, { action: 'REENVIAR_ACCESO_PORTAL', entity: 'Client', entityId: params.id, summary: s.data().email as string });
+    return { ok: true, emailSent: true };
+  });
+
+  r.patch('/clients/:id/portal-users/:userId', { perms: ['clients.portal'] }, async ({ ctx, params, body }) => {
+    const { active } = parse(z.object({ active: z.boolean() }), body);
+    const s = await getDoc(doc(ctx.db, 'users', params.userId!));
+    if (!s.exists() || s.data().clientId !== params.id || s.data().role !== 'CLIENTE') throw notFound('Usuario');
+    await batched(ctx, (w) => w.update(s.ref, { active, updatedAt: nowIso(), ...(active ? {} : { revokedAt: revokeNow() }) }));
+    await audit(ctx, { action: active ? 'ACTIVAR_ACCESO_PORTAL' : 'DESACTIVAR_ACCESO_PORTAL', entity: 'Client', entityId: params.id, summary: s.data().email as string });
   });
 }
 

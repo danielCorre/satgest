@@ -12,11 +12,12 @@ export function QrTicketRedirect() {
   const q = useQuery({
     queryKey: ['by-number', number],
     queryFn: () => api.get<{ id: string }>(`/tickets/by-number/${encodeURIComponent(number)}`),
-    enabled: !!user,
+    enabled: !!user && user.role !== 'CLIENTE',
     retry: false,
   });
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" state={{ from: `/t/${number}` }} replace />;
+  if (user.role === 'CLIENTE') return <Navigate to="/portal/reparaciones" replace />;
   if (q.data) return <Navigate to={`/tickets/${q.data.id}`} replace />;
   if (q.isError)
     return (
@@ -33,5 +34,6 @@ export function QrDeviceRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" state={{ from: `/equipos/${id}` }} replace />;
+  if (user.role === 'CLIENTE') return <Navigate to="/portal/equipos" replace />;
   return <Navigate to={`/equipos/${id}`} replace />;
 }

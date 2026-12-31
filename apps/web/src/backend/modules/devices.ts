@@ -65,6 +65,21 @@ export function saveDevice(w: Writer, ctx: Ctx, d: DeviceDoc) {
   const { id: _id, ...data } = d;
   w.set(ref(ctx, 'devices', d.id), data);
   deviceIndex(ctx).put(w, shardOf(d.id, DEVICE_SHARDS), d.id, summarize(d));
+  writeDevicePortal(w, ctx, d);
+}
+
+/** Lo que ve el cliente de su equipo en el portal (sin notas internas). */
+export function writeDevicePortal(w: Writer, ctx: Ctx, d: DeviceDoc) {
+  w.set(ref(ctx, 'portalDevices', d.id), {
+    clientId: d.clientId,
+    category: d.category.name,
+    brand: d.brand,
+    model: d.model,
+    serialNumber: d.serialNumber,
+    inventoryNumber: d.inventoryNumber,
+    purchaseDate: d.purchaseDate,
+    createdAt: d.createdAt,
+  });
 }
 
 export async function getDevice(ctx: Ctx, id: string): Promise<DeviceDoc> {
@@ -260,6 +275,7 @@ export function registerDevices(r: Router) {
     for (const a of device.attachments) await deleteFile(ctx, a.id).catch(() => undefined);
     await batched(ctx, (w) => {
       w.delete(ref(ctx, 'devices', device.id));
+      w.delete(ref(ctx, 'portalDevices', device.id));
       deviceIndex(ctx).put(w, shardOf(device.id, DEVICE_SHARDS), device.id, null);
     });
     await audit(ctx, { action: 'ELIMINAR', entity: 'Device', entityId: device.id });

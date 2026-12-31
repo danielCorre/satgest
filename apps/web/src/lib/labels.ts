@@ -4,7 +4,7 @@ export type TicketStatus =
   | 'PENDIENTE_APROBACION' | 'PRESUPUESTO_APROBADO' | 'PENDIENTE_REPUESTOS' | 'EN_REPARACION' | 'EN_PRUEBAS'
   | 'REPARADO' | 'PENDIENTE_RECOGIDA' | 'ENTREGADO' | 'NO_REPARABLE' | 'CANCELADO';
 export type Priority = 'BAJA' | 'NORMAL' | 'ALTA' | 'CRITICA';
-export type Role = 'ADMIN' | 'RECEPCION' | 'TECNICO' | 'RESPONSABLE_TECNICO';
+export type Role = 'ADMIN' | 'RECEPCION' | 'TECNICO' | 'RESPONSABLE_TECNICO' | 'CLIENTE';
 export type Tone = 'gray' | 'blue' | 'navy' | 'green' | 'orange' | 'red' | 'violet' | 'teal' | 'amber';
 
 export const TICKET_STATUS: Record<TicketStatus, string> = {
@@ -70,6 +70,7 @@ export const ROLE: Record<Role, string> = {
   RECEPCION: 'Recepción',
   TECNICO: 'Técnico',
   RESPONSABLE_TECNICO: 'Responsable técnico',
+  CLIENTE: 'Cliente',
 };
 
 export const ACTIVITY: Record<string, string> = {
@@ -129,6 +130,7 @@ export const QUOTE_EVENT: Record<string, string> = {
   PDF_DESCARGADO: 'PDF descargado',
 };
 export const DECISION_CHANNEL: Record<string, string> = {
+  PORTAL: 'Portal del cliente',
   PRESENCIAL: 'Presencial',
   TELEFONO: 'Teléfono',
   EMAIL: 'Correo electrónico',
@@ -152,6 +154,7 @@ export const NOTIFICATION_EVENT: Record<string, string> = {
   REPARACION_TERMINADA: 'Reparación finalizada',
   LISTO_PARA_RECOGER: 'Equipo listo para recoger',
   EQUIPO_ENTREGADO: 'Equipo entregado',
+  MENSAJE_SAT: 'Mensaje del servicio técnico',
   RESTABLECER_CONTRASENA: 'Restablecer contraseña',
 };
 export const MESSAGE_STATUS: Record<string, string> = { PENDIENTE: 'Pendiente de enviar', ENVIADO: 'Enviado', DESCARTADO: 'Descartado', ERROR: 'Error', NO_CONFIGURADO: 'Canal no configurado' };

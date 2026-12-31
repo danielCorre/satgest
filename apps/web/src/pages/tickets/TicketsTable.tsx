@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { Clock } from 'lucide-react';
+import { Clock, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { Badge, DataTable, EmptyState } from '@/components/ui';
 import { fmtDate } from '@/lib/format';
@@ -18,6 +18,8 @@ export interface TicketRow {
   isWarranty: boolean;
   acceptedAt: string | null;
   overdue: boolean;
+  /** Mensajes del cliente en el portal sin leer. */
+  unreadClientMessages?: number;
   client: { id: string; name: string; code: string; center: string | null };
   device: { id: string; brand: string; model: string; serialNumber: string | null; category: { name: string } };
   assignedTech: { id: string; name: string; color: string | null } | null;
@@ -40,6 +42,13 @@ export function TicketsTable({ rows, loading, hideClient }: { rows: TicketRow[] 
             <div>
               <p className="flex items-center gap-1.5 font-semibold text-action-700">
                 {r.number}
+                {!!r.unreadClientMessages && (
+                  <span title={`${r.unreadClientMessages} mensaje(s) del cliente sin leer`}>
+                    <Badge tone="blue" className="font-normal">
+                      <MessageSquare className="size-3" /> {r.unreadClientMessages}
+                    </Badge>
+                  </span>
+                )}
               </p>
               <p className="text-xs text-slate-500">{fmtDate(r.receivedAt)}</p>
             </div>

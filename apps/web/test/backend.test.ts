@@ -3,7 +3,7 @@
  * (firestore.rules). Se ejecutan con `npm test` en la raíz, que arranca los emuladores.
  *
  * Cada «sesión» es una instancia independiente del backend, como si fueran navegadores
- * distintos: administración, recepción, dos técnicos, un cliente del portal y visitantes.
+ * distintos: administración, recepción, dos técnicos, clientes del portal y visitantes.
  */
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { execFile } from 'node:child_process';
@@ -218,37 +218,41 @@ describe('tickets, técnicos y códigos de acceso', () => {
   });
 });
 
-describe('solo personal de la fundación', () => {
+describe('acceso sin sesión y cuentas', () => {
   it('sin sesión no se accede a nada salvo el nombre de la entidad', async () => {
     const { client, ticket } = await repair({ internalNotes: 'NOTA-INTERNA-SECRETA' });
     const pub = await get(visitor, '/public/company');
     expect(pub.installed).toBe(true);
     expect(JSON.stringify(pub)).not.toContain('NOTA-INTERNA-SECRETA');
     expect(pub.categories).toBeUndefined();
-    // Ya no existen la consulta pública, el portal ni los formularios de entrada.
+    expect(typeof pub.privacyNotice).toBe('string');
+    // No hay consulta pública ni formularios de entrada; el portal exige sesión de cliente.
     await fails(post(visitor, '/public/track', { number: ticket.number, code: 'ABCDEFGH' }), 404);
-    await fails(get(visitor, '/portal/tickets'), 404);
     await fails(get(visitor, '/public/intake/cualquiera'), 404);
+    await fails(get(visitor, '/portal/tickets'), 401);
     await fails(get(visitor, '/tickets'), 401);
-    // Tampoco escribiendo directamente en Firestore.
+    // Tampoco leyendo o escribiendo directamente en Firestore.
+    const trackingId = (await getDoc(doc(admin.ctx.db, 'tickets', ticket.id))).data()!.trackingId as string;
+    expect(trackingId).toBeTruthy();
+    await expect(getDoc(doc(visitor.ctx.db, 'tracking', trackingId))).rejects.toMatchObject({ code: 'permission-denied' });
     for (const col of ['submissions', 'inbox', 'tracking', 'intakeForms', 'portalClients']) {
       await expect(setDoc(doc(visitor.ctx.db, col, `x${unique()}xxxxxxxxxxxxxxxxxxxx`), { status: 'PENDIENTE' })).rejects.toMatchObject({ code: 'permission-denied' });
     }
     await expect(getDoc(doc(visitor.ctx.db, 'clients', client.id))).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(getDoc(doc(visitor.ctx.db, 'tickets', ticket.id))).rejects.toMatchObject({ code: 'permission-denied' });
-    // Ni siquiera el personal puede usar las colecciones retiradas.
-    await expect(setDoc(doc(recepcion.ctx.db, 'tracking', `x${unique()}`), { ticketId: ticket.id })).rejects.toMatchObject({ code: 'permission-denied' });
+    // Las colecciones retiradas siguen cerradas también para el personal.
+    await expect(setDoc(doc(recepcion.ctx.db, 'submissions', `x${unique()}`), { ticketId: ticket.id })).rejects.toMatchObject({ code: 'permission-denied' });
   });
 
-  it('no se pueden crear cuentas de cliente', async () => {
+  it('las cuentas de cliente solo se crean desde la ficha del cliente', async () => {
     await fails(post(admin, '/users', { email: `cli.${unique()}@example.com`, name: 'Cliente', role: 'CLIENTE', password: PASSWORD }), 400);
   });
 
-  it('una cuenta de cliente del antiguo portal no puede entrar ni aparece en Usuarios', async () => {
+  it('una cuenta de cliente sin ficha vinculada no puede entrar ni aparece en Usuarios', async () => {
     const sdk = initializeApp({ projectId: PROJECT }, `portal-antiguo-${unique()}`);
     const email = `portal.${unique()}@example.com`;
     const { uid } = await getAdminAuth(sdk).createUser({ email, password: PASSWORD });
-    await getAdminFirestore(sdk).doc(`users/${uid}`).set({ email, name: 'Cliente del portal', role: 'CLIENTE', active: true, clientId: 'x', revokedAt: null, createdAt: new Date().toISOString() });
+    await getAdminFirestore(sdk).doc(`users/${uid}`).set({ email, name: 'Cliente sin ficha', role: 'CLIENTE', active: true, clientId: null, revokedAt: null, createdAt: new Date().toISOString() });
     const b = session();
     await expect(post(b, '/auth/login', { email, password: PASSWORD })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('no tiene acceso') });
     await fails(get(b, '/auth/me'), 401);
@@ -271,6 +275,161 @@ describe('solo personal de la fundación', () => {
     expect(edited.phone).toBeUndefined();
     expect(edited.taxId).toBeUndefined();
     expect(edited.notes).toBe('Planta 3');
+  });
+});
+
+/** Da acceso al portal a la ficha del cliente y devuelve la sesión del cliente ya iniciada. */
+async function portalLogin(clientId: string, email = `portal.${unique()}@example.com`) {
+  const r = await post(recepcion, `/clients/${clientId}/portal-users`, { email, name: 'Persona del cliente' });
+  expect(r.emailSent).toBe(true);
+  const sdk = initializeApp({ projectId: PROJECT }, `portal-${unique()}`);
+  await getAdminAuth(sdk).updateUser(r.user.id, { password: PASSWORD }); // como si eligiera su contraseña
+  await deleteApp(sdk);
+  return { b: await login(email), userId: r.user.id as string, email };
+}
+
+describe('portal de clientes', () => {
+  it('el cliente ve solo lo suyo, sin datos internos', async () => {
+    const mine = await repair({ internalNotes: 'NOTA-INTERNA-PORTAL', publicNotes: 'Lo revisamos esta semana' });
+    const other = await repair();
+    const { b } = await portalLogin(mine.client.id);
+    const me = (await get(b, '/auth/me')).user;
+    expect(me.role).toBe('CLIENTE');
+    expect(me.clientId).toBe(mine.client.id);
+    expect(me.privacyAccepted).toBe(false);
+    expect((await post(b, '/auth/accept-privacy')).user.privacyAccepted).toBe(true);
+
+    const list = await get(b, '/portal/tickets');
+    expect(list.map((t: Any) => t.number)).toEqual([mine.ticket.number]);
+    const view = await get(b, `/portal/tickets/${list[0].id}`);
+    expect(view.publicNotes).toBe('Lo revisamos esta semana');
+    expect(JSON.stringify(view)).not.toContain('NOTA-INTERNA-PORTAL');
+    const summary = await get(b, '/portal/summary');
+    expect(summary.client.name).toBe(mine.client.name);
+    expect(summary.stats.open).toBe(1);
+    expect((await get(b, '/portal/devices')).map((d: Any) => d.id)).toEqual([mine.device.id]);
+
+    // Nada de otros clientes ni de la parte del personal.
+    const otherTracking = (await getDoc(doc(admin.ctx.db, 'tickets', other.ticket.id))).data()!.trackingId as string;
+    await fails(get(b, `/portal/tickets/${otherTracking}`), 404);
+    await expect(getDoc(doc(b.ctx.db, 'tracking', otherTracking))).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(getDoc(doc(b.ctx.db, 'portalClients', other.client.id))).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(getDoc(doc(b.ctx.db, 'tickets', mine.ticket.id))).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(getDoc(doc(b.ctx.db, 'clients', mine.client.id))).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(getDoc(doc(b.ctx.db, 'secrets', mine.ticket.id))).rejects.toMatchObject({ code: 'permission-denied' });
+    await fails(get(b, '/tickets'), 403);
+    await fails(get(b, '/clients'), 403);
+    // No puede cambiarse de cliente ni de rol.
+    await expect(updateDoc(doc(b.ctx.db, 'users', me.id), { clientId: other.client.id })).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(updateDoc(doc(b.ctx.db, 'users', me.id), { role: 'ADMIN' })).rejects.toMatchObject({ code: 'permission-denied' });
+    // Ni enviar un mensaje en la reparación de otro.
+    await fails(post(b, `/portal/tickets/${otherTracking}/messages`, { body: 'Hola' }), 404);
+    await expect(setDoc(doc(b.ctx.db, 'tracking', otherTracking, 'messages', `m${unique()}`), { fromClient: true, body: 'x', author: null, uid: me.id, readAt: null, createdAt: new Date().toISOString() })).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('mensajes, fotos visibles y respuesta al presupuesto desde el portal', async () => {
+    const { client, ticket } = await repair();
+    const { b } = await portalLogin(client.id);
+    const [{ id: tid }] = await get(b, '/portal/tickets');
+
+    // Mensaje del cliente: lo registra una sesión del personal y avisa en la reparación.
+    await post(b, `/portal/tickets/${tid}/messages`, { body: '¿Cuándo estará listo?' });
+    await until(async () => (await get(recepcion, '/tickets?pageSize=200')).items.find((x: Any) => x.id === ticket.id).unreadClientMessages === 1);
+    const seen = await get(recepcion, `/tickets/${ticket.id}`);
+    expect(seen.unreadClientMessages).toBe(1);
+    expect(seen.messages.map((m: Any) => [m.fromClient, m.body])).toEqual([[true, '¿Cuándo estará listo?']]);
+    expect(seen.activities.some((a: Any) => a.content === 'Nuevo mensaje del cliente en el portal')).toBe(true);
+    await post(recepcion, `/tickets/${ticket.id}/messages`, { body: 'Mañana por la tarde', notify: true });
+    expect((await get(recepcion, `/tickets/${ticket.id}`)).unreadClientMessages).toBe(0);
+    const thread = (await get(b, `/portal/tickets/${tid}`)).messages;
+    expect(thread.map((m: Any) => [m.fromClient, m.body, m.author])).toEqual([
+      [true, '¿Cuándo estará listo?', null],
+      [false, 'Mañana por la tarde', 'Recepción'],
+    ]);
+    const mails = await get(recepcion, `/communications/messages?ticketId=${ticket.id}`);
+    expect(mails.items.some((m: Any) => m.event === 'MENSAJE_SAT' && m.body.includes('Mañana por la tarde'))).toBe(true);
+
+    // Notas y fotos: solo las marcadas como visibles.
+    await post(recepcion, `/tickets/${ticket.id}/notes`, { content: 'Pieza pedida al proveedor', isPublic: true });
+    await post(recepcion, `/tickets/${ticket.id}/notes`, { content: 'NOTA-PRIVADA', isPublic: false });
+    const blob = await (await fetch(PNG)).blob();
+    const file = (name: string) => new File([blob], name, { type: 'image/png' });
+    await recepcion.request('POST', `/tickets/${ticket.id}/attachments`, { files: [file('visible.png')], fields: { kind: 'FOTO_RECEPCION', isPublic: 'true' } });
+    await recepcion.request('POST', `/tickets/${ticket.id}/attachments`, { files: [file('oculta.png')], fields: { kind: 'FOTO_RECEPCION', isPublic: 'false' } });
+    const view = await get(b, `/portal/tickets/${tid}`);
+    expect(view.activities.map((a: Any) => a.content)).toContain('Pieza pedida al proveedor');
+    expect(JSON.stringify(view)).not.toContain('NOTA-PRIVADA');
+    expect(view.attachments.map((a: Any) => a.filename)).toEqual(['visible.png']);
+    expect(await b.request('GET', `/files/${view.attachments[0].id}`)).toBeInstanceOf(FileResult);
+    const hidden = (await get(recepcion, `/tickets/${ticket.id}`)).attachments.find((a: Any) => a.filename === 'oculta.png');
+    await expect(b.request('GET', `/files/${hidden.id}`)).rejects.toBeTruthy();
+
+    // Presupuesto: el borrador no se ve; al enviarlo, el cliente lo consulta y lo aprueba.
+    const q = await post(recepcion, '/quotes', { clientId: client.id, ticketId: ticket.id, lines: [{ type: 'SERVICIO', description: 'Cambio de batería', quantity: 1, unitPrice: 80 }] });
+    expect(await get(b, '/portal/quotes')).toEqual([]);
+    await post(recepcion, `/quotes/${q.id}/send`, { sendEmail: true });
+    const pq = await get(b, `/portal/quotes/${q.id}`);
+    expect(pq.total).toBe(80);
+    expect(pq.taxTotal).toBeUndefined();
+    expect(await b.request('GET', `/portal/quotes/${q.id}/pdf`)).toBeInstanceOf(FileResult);
+    await until(async () => (await get(recepcion, `/quotes/${q.id}`)).status === 'PENDIENTE_APROBACION');
+    await fails(post(b, `/portal/quotes/${q.id}/decision`, { decision: 'APROBADO', name: 'Ana', accept: false }), 400);
+    await post(b, `/portal/quotes/${q.id}/decision`, { decision: 'APROBADO', name: 'Ana', comment: 'Adelante', accept: true });
+    expect((await get(b, `/portal/quotes/${q.id}`)).pendingDecision).toMatchObject({ decision: 'APROBADO', name: 'Ana' });
+    await fails(post(b, `/portal/quotes/${q.id}/decision`, { decision: 'RECHAZADO', name: 'Ana', accept: false }), 409);
+    const done = await until(async () => {
+      const x = await get(recepcion, `/quotes/${q.id}`);
+      return x.status === 'APROBADO' && x;
+    });
+    expect(done.decisionName).toBe('Ana');
+    expect(done.events.find((e: Any) => e.type === 'APROBADO').channel).toBe('PORTAL');
+    expect((await get(recepcion, `/tickets/${ticket.id}`)).status).toBe('PRESUPUESTO_APROBADO');
+    expect((await get(b, `/portal/tickets/${tid}`)).status).toBe('PRESUPUESTO_APROBADO');
+    // Ya respondido: la bandeja no admite otra respuesta.
+    await expect(setDoc(doc(b.ctx.db, 'inbox', `decision_${q.id}`), { type: 'DECISION', quoteId: q.id })).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('se puede desactivar el acceso y anonimizar borra las cuentas del portal', async () => {
+    const client = await post(recepcion, '/clients', { name: `Cliente ${unique()}`, email: `c.${unique()}@example.com`, center: 'Centro' });
+    const { b, userId, email } = await portalLogin(client.id);
+    expect((await get(recepcion, `/clients/${client.id}`)).users.map((u: Any) => u.email)).toEqual([email]);
+    await patch(recepcion, `/clients/${client.id}/portal-users/${userId}`, { active: false });
+    await expect(login(email)).rejects.toMatchObject({ status: 403 });
+    await expect(get(b, '/portal/tickets')).rejects.toBeTruthy();
+    await patch(recepcion, `/clients/${client.id}/portal-users/${userId}`, { active: true });
+    await post(admin, `/clients/${client.id}/anonymize`, { confirm: true });
+    await expect(login(email)).rejects.toBeTruthy();
+    expect((await get(admin, `/clients/${client.id}`)).users.every((u: Any) => !u.active)).toBe(true);
+  });
+
+  it('prepara la vista del portal de las reparaciones registradas sin ella', async () => {
+    const { client, ticket } = await repair();
+    const q = await post(recepcion, '/quotes', { clientId: client.id, ticketId: ticket.id, lines: [{ type: 'SERVICIO', description: 'Limpieza', quantity: 1, unitPrice: 20 }] });
+    await post(recepcion, `/quotes/${q.id}/send`, { sendEmail: false });
+    // Como un ticket y un presupuesto del periodo de uso solo interno.
+    const sdk = initializeApp({ projectId: PROJECT }, `legado-${unique()}`);
+    const fs = getAdminFirestore(sdk);
+    const { FieldValue } = await import('firebase-admin/firestore');
+    const old = (await fs.doc(`tickets/${ticket.id}`).get()).get('trackingId') as string;
+    await fs.recursiveDelete(fs.doc(`tracking/${old}`));
+    await fs.doc(`tickets/${ticket.id}`).update({ trackingId: FieldValue.delete(), trackingCode: FieldValue.delete() });
+    await fs.doc(`quotes/${q.id}`).update({ trackingId: null });
+    await fs.doc(`portalQuotes/${q.id}`).delete();
+    await fs.doc(`portalClients/${client.id}`).delete();
+    await fs.doc('meta/portal').delete();
+    await deleteApp(sdk);
+
+    const { b } = await portalLogin(client.id);
+    // La sincronización la hace la primera sesión del personal que se abre (o el mantenimiento).
+    await post(admin, '/maintenance/run');
+    const [t] = await get(b, '/portal/tickets');
+    expect(t.number).toBe(ticket.number);
+    expect(t.pendingQuotes).toBe(1);
+    expect((await get(b, `/portal/tickets/${t.id}`)).quotes.map((x: Any) => x.id)).toEqual([q.id]);
+    expect((await get(b, '/portal/summary')).client.name).toBe(client.name);
+    // Una segunda pasada no cambia el identificador.
+    await post(admin, '/maintenance/run');
+    expect((await get(b, '/portal/tickets'))[0].id).toBe(t.id);
   });
 });
 

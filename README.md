@@ -4,13 +4,13 @@ Sistema de ticketing y gestión de reparaciones del servicio de asistencia técn
 
 Funciona **sin servidor propio**: la web se publica gratis en **GitHub Pages** y los datos se guardan en **Firebase** (Authentication para las cuentas y Firestore como base de datos), en el plan gratuito Spark.
 
-Es una herramienta **interna**: solo entra el personal del servicio técnico y solo se registran las reparaciones de personas y centros de la propia fundación. No hay portal de clientes, consulta pública ni formularios de entrada desde fuera.
+Las reparaciones las da de alta el personal del servicio técnico, solo para personas y centros de la propia fundación. Los clientes a los que el personal da acceso entran en un **portal de clientes** privado, donde consultan sus reparaciones, aprueban o rechazan presupuestos y escriben al servicio técnico. No hay consulta pública sin cuenta ni formularios de entrada desde fuera.
 
 Cubre todo el ciclo de una reparación:
 
 - alta de la reparación por el personal, con resguardo firmado;
 - diagnóstico y trabajo técnico;
-- presupuesto (importes sin impuestos) y registro de la respuesta del solicitante;
+- presupuesto (importes sin impuestos), aprobado o rechazado por el cliente en el portal o registrado por el personal;
 - reparación, pruebas y control de calidad;
 - entrega con firma y garantía.
 
@@ -20,12 +20,13 @@ Es solo ticketing: no incluye facturación, cobros, inventario ni agenda.
 |---|---|
 | Recepción | Clientes con ficha mínima (nombre, correo, centro o departamento y observaciones), equipos (12 tipos), alta de tickets `SAT-2026-00001`, resguardo y etiqueta con QR, firma en pantalla, fotos, código de acceso con acceso restringido |
 | Taller | Panel del técnico, 15 estados con historial, diagnóstico, ficha técnica, pruebas, tiempos, materiales utilizados, control de calidad |
-| Presupuestos | Conceptos de mano de obra, piezas, materiales, desplazamiento, servicios y descuentos, sin impuestos; propuesta con los materiales usados en la reparación; PDF; aceptación o rechazo registrado por el personal (canal, persona y usuario) |
-| Comunicaciones | Avisos al cliente redactados con plantillas, listos para enviar con un clic por correo electrónico |
+| Presupuestos | Conceptos de mano de obra, piezas, materiales, desplazamiento, servicios y descuentos, sin impuestos; propuesta con los materiales usados en la reparación; PDF; aceptación o rechazo desde el portal o registrado por el personal (canal, persona, fecha y navegador) |
+| Portal de clientes | Acceso que se da desde la ficha del cliente (correo con enlace para elegir la contraseña); aceptación de la información de privacidad en el primer acceso; estado e historial de cada reparación, notas y fotos marcadas como visibles, informe, presupuestos (ver, PDF, aprobar o rechazar), equipos y mensajes con el servicio técnico |
+| Comunicaciones | Avisos al cliente redactados con plantillas, listos para enviar con un clic por correo electrónico; mensajes con el cliente en la pestaña **Mensajes** de cada reparación |
 | Gestión | Panel con indicadores y gráficas, informes PDF, exportación a Excel/CSV, búsqueda global, garantías |
 | Administración | Usuarios y roles, plantillas de mensajes, datos de la fundación y logotipo, auditoría, copias de seguridad, RGPD |
 
-Roles: **Administrador** (que también repara y puede tener reparaciones asignadas), **Recepción**, **Técnico** y **Responsable técnico**. La interfaz solo muestra a cada rol lo que puede usar, y las **reglas de seguridad de Firestore** (`firestore.rules`) lo vuelven a comprobar en cada lectura y escritura (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos)).
+Roles del personal: **Administrador** (que también repara y puede tener reparaciones asignadas), **Recepción**, **Técnico** y **Responsable técnico**; y **Cliente** para el portal. La interfaz solo muestra a cada rol lo que puede usar, y las **reglas de seguridad de Firestore** (`firestore.rules`) lo vuelven a comprobar en cada lectura y escritura (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos)).
 
 ## Puesta en marcha
 
@@ -119,7 +120,8 @@ Requisitos: Node.js 22 o superior y Java 25 o superior (para los emuladores de F
 - el código de acceso: solo lo lee el técnico asignado (o recepción y responsables), nunca otro técnico;
 - que un técnico no pueda saltarse el control de calidad ni enviar presupuestos escribiendo directamente en la base de datos;
 - los documentos PDF;
-- que sin sesión no se acceda a nada salvo el nombre y el logotipo de la entidad, que no existan la consulta pública, el portal ni los formularios de entrada, y que no se puedan crear cuentas de cliente;
+- que sin sesión no se acceda a nada salvo el nombre, el logotipo y los textos legales de la entidad, y que no existan la consulta pública ni los formularios de entrada;
+- el portal: cada cliente ve solo sus reparaciones, presupuestos y equipos, sin notas internas ni datos de otros clientes; mensajes en los dos sentidos; fotos y notas solo si están marcadas como visibles; aprobación del presupuesto (una sola vez) registrada por una sesión del personal; desactivación del acceso; y preparación de la vista del portal de las reparaciones anteriores;
 - que la ficha del cliente solo guarde nombre, correo, centro y observaciones (y pierda los datos de versiones anteriores al editarla), y que anonimizar quite el nombre también de sus equipos y presupuestos;
 - presupuestos sin impuestos, propuestos con los materiales usados, con la respuesta registrada por el personal (una sola vez) y aviso solo por correo;
 - la caducidad automática de presupuestos;

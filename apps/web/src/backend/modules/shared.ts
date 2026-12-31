@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, getDocs, query, serverTimestamp, where, type DocumentReference } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, doc, getDocs, query, serverTimestamp, where, type DocumentReference } from 'firebase/firestore';
 import type { Ctx, Profile } from '../core/context';
 import { nowIso, read, ref } from '../core/db';
 import { COMPANY_DEFAULTS, type Company } from '../core/defaults';
@@ -21,7 +21,15 @@ async function cached<T>(ctx: Ctx, key: string, ttl: number, load: () => Promise
 export const invalidate = (ctx: Ctx, ...keys: string[]) => keys.forEach((k) => ctx.cache.delete(k));
 
 export async function getCompany(ctx: Ctx): Promise<Company> {
-  return cached(ctx, 'company', 30_000, async () => ({ ...COMPANY_DEFAULTS, ...((await read<Company>(ref(ctx, 'config', 'company'))) ?? {}) }));
+  return cached(ctx, 'company', 30_000, async () => {
+    // Los clientes del portal no leen la configuración interna: solo lo que la entidad publica.
+    if (ctx.user?.role === 'CLIENTE') {
+      const p = (await read<Record<string, unknown>>(ref(ctx, 'public', 'company'))) ?? {};
+      const pick = Object.fromEntries(['name', 'legalName', 'taxId', 'phone', 'email', 'website', 'privacyNotice', 'quoteConditions'].filter((k) => p[k] != null).map((k) => [k, p[k]]));
+      return { ...COMPANY_DEFAULTS, ...pick, address: (p.address as string) ?? null, postalCode: null, city: null, province: null } as Company;
+    }
+    return { ...COMPANY_DEFAULTS, ...((await read<Company>(ref(ctx, 'config', 'company'))) ?? {}) };
+  });
 }
 
 export interface Branch {
@@ -143,7 +151,7 @@ export async function notifyRoles(w: Writer, ctx: Ctx, roles: Role[], title: str
 export function logActivity(
   w: Writer,
   ctx: Ctx,
-  t: { id: string },
+  t: { id: string; trackingId?: string | null },
   type: ActivityType,
   content: string,
   opts: { isPublic?: boolean; meta?: unknown; user?: { id: string; name: string } | null } = {},
@@ -153,6 +161,10 @@ export function logActivity(
   const createdAt = nowIso();
   const row = { type, content, isPublic: opts.isPublic ?? false, meta: opts.meta ?? null, user, createdAt };
   w.set(r, row);
+  // Las actuaciones públicas también se ven en el portal del cliente.
+  if (row.isPublic && t.trackingId) {
+    w.set(ref(ctx, 'tracking', t.trackingId), { activities: arrayUnion({ id: r.id, type, content, at: createdAt }) }, { merge: true });
+  }
   return { id: r.id, ...row };
 }
 
@@ -168,6 +180,7 @@ export const EVENT_LABELS: Record<NotificationEvent, string> = {
   REPARACION_TERMINADA: 'Reparación terminada',
   LISTO_PARA_RECOGER: 'Equipo listo para recoger',
   EQUIPO_ENTREGADO: 'Equipo entregado',
+  MENSAJE_SAT: 'Mensaje del servicio técnico',
   RESTABLECER_CONTRASENA: 'Restablecer contraseña',
 };
 
@@ -189,6 +202,8 @@ export const TEMPLATE_VARIABLES = [
   'presupuesto_numero',
   'presupuesto_total',
   'presupuesto_validez',
+  'portal_url',
+  'mensaje',
 ] as const;
 
 const SECTION = /\{\{([#^])\s*(\w+)\s*\}\}([\s\S]*?)\{\{\/\s*\2\s*\}\}/g;
@@ -245,6 +260,8 @@ export interface NotifyTarget {
   } | null;
   quote?: { id: string; number: string; total: number; validUntil: string } | null;
   extra?: Record<string, string>;
+  /** Usuarios del portal del cliente: reciben el aviso en el portal y el correo incluye el enlace. */
+  portalUserIds?: string[];
 }
 
 /**
@@ -263,6 +280,7 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
     empresa_direccion: companyAddressLines(company).join(', '),
     cliente_nombre: client.name,
   };
+  if (target.portalUserIds?.length) vars.portal_url = `${ctx.appUrl}/portal`;
   if (ticket) {
     Object.assign(vars, {
       ticket_numero: ticket.number,
@@ -307,6 +325,17 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
       createdAt: nowIso(),
     });
   }
+  if (target.portalUserIds?.length) {
+    const title = EVENT_LABELS[event] + (vars.ticket_numero ? ` · ${vars.ticket_numero}` : '');
+    const trackingId = (ticket as { trackingId?: string } | null | undefined)?.trackingId;
+    notifyUsers(w, ctx, target.portalUserIds, title, vars.ticket_estado ? `Estado actual: ${vars.ticket_estado}` : null, trackingId ? `/portal/reparaciones/${trackingId}` : quote ? '/portal/presupuestos' : '/portal');
+  }
+}
+
+/** Usuarios del portal activos de un cliente. */
+export async function portalUserIds(ctx: Ctx, clientId: string): Promise<string[]> {
+  const snap = await getDocs(query(collection(ctx.db, 'users'), where('clientId', '==', clientId)));
+  return snap.docs.filter((d) => d.data().active !== false && d.data().role === 'CLIENTE').map((d) => d.id);
 }
 
 export type { DocumentReference };

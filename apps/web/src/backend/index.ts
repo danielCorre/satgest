@@ -12,6 +12,7 @@ import { registerBackups, registerFiles } from './modules/admin';
 import { registerClients } from './modules/clients';
 import { registerDevices } from './modules/devices';
 import { registerNotifications } from './modules/notifications';
+import { registerPortal } from './modules/portal';
 import { PROCESSOR_ROLES, startProcessor } from './modules/processor';
 import { registerQuotes } from './modules/quotes';
 import { registerSettings } from './modules/settings';
@@ -146,8 +147,8 @@ export function createBackend(cfg: BackendConfig) {
 
   /** Comprueba el perfil: existe, está activo y la sesión no se ha cerrado desde administración. */
   const checkProfile = async (p: Profile) => {
-    // Solo el personal: las cuentas de cliente del antiguo portal ya no tienen acceso.
-    if (!STAFF_ROLES.includes(p.role)) throw new ApiError(403, 'Su cuenta no tiene acceso a esta aplicación. Contacte con el administrador.', 'NO_STAFF');
+    // Personal o usuarios del portal vinculados a un cliente.
+    if (!STAFF_ROLES.includes(p.role) && !(p.role === 'CLIENTE' && p.clientId)) throw new ApiError(403, 'Su cuenta no tiene acceso a esta aplicación. Contacte con el administrador.', 'NO_ACCESS');
     if (!p.active) throw new ApiError(403, 'Usuario desactivado. Contacte con el administrador.', 'INACTIVE');
     if (p.revokedAt) {
       const tok = await auth.currentUser!.getIdTokenResult();
@@ -231,6 +232,7 @@ export function createBackend(cfg: BackendConfig) {
   registerQuotes(router);
   registerAnalytics(router);
   registerNotifications(router);
+  registerPortal(router);
   registerFiles(router);
   registerBackups(router);
 
