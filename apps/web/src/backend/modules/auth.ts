@@ -1,10 +1,10 @@
 import { confirmPasswordReset, createUserWithEmailAndPassword, EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updatePassword, verifyPasswordResetCode } from 'firebase/auth';
 import { doc, getDoc, writeBatch } from 'firebase/firestore';
 import { z } from 'zod';
-import type { Profile } from '../core/context';
+import type { Ctx, Profile } from '../core/context';
 import { nowIso, plain, ref } from '../core/db';
 import { CATEGORIES, COMPANY_DEFAULTS, DEPARTMENTS, TAX_RATES } from '../core/defaults';
-import { badRequest, conflict, forbidden, fromFirebase, unauthorized } from '../core/errors';
+import { ApiError, badRequest, conflict, forbidden, fromFirebase, unauthorized } from '../core/errors';
 import { parse, reqStr } from '../core/http';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../core/permissions';
 import { Router } from '../core/router';
@@ -162,12 +162,45 @@ export function registerAuth(r: Router, session: SessionApi) {
 
   // ── Instalación inicial: crea el primer administrador y la configuración por defecto ──
 
-  r.get('/setup/status', { access: 'public' }, async ({ ctx }) => {
+  const rulesMissing = () =>
+    new ApiError(503, 'Las reglas de seguridad de SATGest no están publicadas en Firestore. Publique el archivo firestore.rules en la consola de Firebase: Firestore Database → Reglas.', 'RULES_MISSING');
+
+  /** Averigua por la API REST de Firestore por qué no responde (base de datos sin crear, reglas…). */
+  const diagnoseFirestore = async (ctx: Ctx): Promise<ApiError> => {
+    const path = `projects/${ctx.options.projectId}/databases/(default)/documents/public/company`;
+    const url = ctx.emulator
+      ? `http://${ctx.emulator.firestoreHost}:${ctx.emulator.firestorePort}/v1/${path}`
+      : `https://firestore.googleapis.com/v1/${path}?key=${encodeURIComponent(ctx.options.apiKey ?? '')}`;
     try {
-      const s = await getDoc(doc(ctx.db, 'public', 'company'));
+      const res = await fetch(url);
+      const text = await res.text();
+      if (res.status === 404 && /database .* does not exist/i.test(text)) return fromFirebase({ code: 'not-found', message: text });
+      if (res.status === 403) return rulesMissing();
+    } catch {
+      /* sin conexión */
+    }
+    return new ApiError(503, 'No hay conexión con la base de datos de Firebase. Revise su conexión a Internet y vuelva a intentarlo.', 'UNAVAILABLE');
+  };
+
+  r.get('/setup/status', { access: 'public' }, async ({ ctx }) => {
+    const TIMEOUT = Symbol('timeout');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // Si la base de datos no existe, el SDK reintenta sin dar error: se espera un tiempo limitado.
+      const s = await Promise.race([
+        getDoc(doc(ctx.db, 'public', 'company')),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(TIMEOUT), 10_000);
+        }),
+      ]);
       return { needsSetup: !s.exists() };
     } catch (e) {
+      if (e === TIMEOUT) throw await diagnoseFirestore(ctx);
+      // public/company es de lectura pública: si se deniega, faltan las reglas de SATGest.
+      if ((e as { code?: string }).code === 'permission-denied') throw rulesMissing();
       throw fromFirebase(e);
+    } finally {
+      clearTimeout(timer);
     }
   });
 

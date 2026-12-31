@@ -23,6 +23,11 @@ export const tooMany = (msg = 'Demasiados intentos. Inténtelo más tarde.') => 
 export function fromFirebase(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
   const code = (err as { code?: string })?.code ?? '';
+  const message = (err as { message?: string })?.message ?? '';
+  // Proyecto de Firebase a medio configurar: se explica qué falta en la consola.
+  if (code === 'not-found' && /database .* does not exist/i.test(message)) {
+    return new ApiError(503, 'La base de datos de Firestore todavía no está creada en el proyecto de Firebase. Créela en la consola de Firebase: Firestore Database → Crear base de datos (ubicación en Europa).', 'DB_MISSING');
+  }
   const map: Record<string, [number, string]> = {
     'permission-denied': [403, 'No tiene permisos para realizar esta acción'],
     'not-found': [404, 'El registro no existe'],
@@ -43,6 +48,9 @@ export function fromFirebase(err: unknown): ApiError {
     'auth/requires-recent-login': [401, 'Por seguridad, cierre sesión y vuelva a entrar antes de hacer este cambio'],
     'auth/network-request-failed': [503, 'No hay conexión con el servidor. Revise su conexión a Internet.'],
     'auth/missing-password': [400, 'Indique la contraseña'],
+    'auth/operation-not-allowed': [503, 'El acceso con correo y contraseña no está activado en Firebase. Actívelo en la consola: Authentication → Método de acceso → Correo electrónico/contraseña.'],
+    'auth/unauthorized-domain': [503, 'Este dominio no está autorizado en Firebase. Añádalo en la consola: Authentication → Configuración → Dominios autorizados.'],
+    'auth/unauthorized-continue-uri': [503, 'Este dominio no está autorizado en Firebase. Añádalo en la consola: Authentication → Configuración → Dominios autorizados.'],
   };
   const hit = map[code];
   if (hit) return new ApiError(hit[0], hit[1], code);

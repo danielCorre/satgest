@@ -47,6 +47,11 @@ export function LoginPage() {
         <h1 className="text-lg font-semibold">Iniciar sesión</h1>
         <p className="mt-1 text-sm text-slate-500">Acceso para el personal del servicio técnico y clientes con cuenta.</p>
         <form onSubmit={submit} className="mt-5 space-y-4">
+          {setup.error && (
+            <Alert tone="red" title="Configuración de Firebase pendiente">
+              {setup.error.message}
+            </Alert>
+          )}
           {error ? <Alert tone="red">{error}</Alert> : notice && <Alert tone="orange">{notice}</Alert>}
           <Input label="Correo electrónico" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
           <Input label="Contraseña" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />

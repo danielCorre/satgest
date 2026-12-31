@@ -7,7 +7,15 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PublicShell } from '@/layouts/PublicShell';
 
-export const useSetupStatus = () => useQuery({ queryKey: ['setup-status'], queryFn: () => api.get<{ needsSetup: boolean }>('/setup/status'), staleTime: 60_000, retry: 1 });
+/** Errores de configuración del proyecto de Firebase: reintentar no sirve hasta corregirlos en la consola. */
+const SETUP_ERRORS = ['DB_MISSING', 'RULES_MISSING', 'UNAVAILABLE'];
+export const useSetupStatus = () =>
+  useQuery({
+    queryKey: ['setup-status'],
+    queryFn: () => api.get<{ needsSetup: boolean }>('/setup/status'),
+    staleTime: 60_000,
+    retry: (count, err) => count < 1 && !(err instanceof ApiError && SETUP_ERRORS.includes(err.code ?? '')),
+  });
 
 /**
  * Instalación inicial (solo la primera vez, con la base de datos vacía): crea la cuenta del
@@ -23,6 +31,20 @@ export function SetupPage() {
   const [busy, setBusy] = useState(false);
 
   if (status.isLoading) return <PublicShell><Loading /></PublicShell>;
+  if (status.error)
+    return (
+      <PublicShell>
+        <div className="card p-6">
+          <h1 className="text-lg font-semibold">Instalación inicial</h1>
+          <Alert tone="red" title="Configuración de Firebase pendiente" className="mt-4">
+            {status.error.message}
+          </Alert>
+          <Button className="mt-4" variant="secondary" onClick={() => void status.refetch()}>
+            Volver a comprobar
+          </Button>
+        </div>
+      </PublicShell>
+    );
   if (status.data && !status.data.needsSetup) return <Navigate to={user ? '/' : '/login'} replace />;
 
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: e.target.value });
@@ -51,11 +73,6 @@ export function SetupPage() {
         <p className="mt-1 text-sm text-slate-500">
           La base de datos está vacía. Cree la cuenta de administración; después podrá completar los datos de la entidad, dar de alta al personal y revisar las plantillas.
         </p>
-        {status.isError && (
-          <Alert tone="red" className="mt-4">
-            {(status.error as Error).message}
-          </Alert>
-        )}
         <form onSubmit={submit} className="mt-5 space-y-4">
           {error && <Alert tone="red">{error}</Alert>}
           <Input label="Nombre de la entidad" required value={v.companyName} onChange={set('companyName')} error={errors.companyName} autoFocus />
