@@ -114,6 +114,10 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const STAFF_ROLES: Role[] = ['ADMIN', 'RECEPCION', 'TECNICO', 'RESPONSABLE_TECNICO'];
 
+/** Roles que reparan: se les pueden asignar tickets y cuentan en la carga del taller. */
+export const TECH_ROLES: readonly Role[] = ['TECNICO', 'RESPONSABLE_TECNICO', 'ADMIN'];
+export const isTechnician = (role: Role) => TECH_ROLES.includes(role);
+
 export function hasPermission(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }

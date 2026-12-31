@@ -1,3 +1,4 @@
+import { isTechnician } from '../core/permissions';
 import { doc, getDoc, type DocumentSnapshot } from 'firebase/firestore';
 import type { Ctx, Profile } from '../core/context';
 import { DAY, nowIso, plain, ref } from '../core/db';
@@ -237,7 +238,7 @@ export function applyTransition(
   t.status = to;
   let outcome: TicketOutcome | null | undefined;
   if (from === 'EN_DIAGNOSTICO' && !t.diagnosedAt && to !== 'CANCELADO') t.diagnosedAt = now;
-  if (to === 'EN_DIAGNOSTICO' && !t.assignedTechId && user.id && ['TECNICO', 'RESPONSABLE_TECNICO'].includes(user.role)) {
+  if (to === 'EN_DIAGNOSTICO' && !t.assignedTechId && user.id && isTechnician(user.role)) {
     t.assignedTechId = user.id;
     t.assignedTech = { id: user.id, name: user.name ?? '', color: null };
     t.acceptedAt = now;

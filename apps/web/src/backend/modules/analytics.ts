@@ -1,3 +1,4 @@
+import { isTechnician } from '../core/permissions';
 import { collection, getDocs, limit, orderBy, query as fsQuery, where } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx, Profile } from '../core/context';
@@ -59,7 +60,7 @@ export async function computeStats(ctx: Ctx, f: { from: Date; to: Date; techId?:
   const monthKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`;
   const keyOf = (s: string | null) => (s ? monthKey(new Date(s)) : '');
 
-  const techs = users.filter((u) => u.active && ['TECNICO', 'RESPONSABLE_TECNICO'].includes(u.role) && (!f.techId || u.id === f.techId));
+  const techs = users.filter((u) => u.active && isTechnician(u.role) && (!f.techId || u.id === f.techId));
   return {
     period: { from: f.from.toISOString(), to: f.to.toISOString() },
     kpis: {

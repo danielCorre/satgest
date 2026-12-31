@@ -6,7 +6,7 @@ import type { Ctx, Profile } from '../core/context';
 import { nowIso, plain, randomToken, ref } from '../core/db';
 import { badRequest, conflict, fromFirebase, notFound } from '../core/errors';
 import { matches, optStr, paged, paginationSchema, parse, sortBy } from '../core/http';
-import { ROLE_LABELS, STAFF_ROLES } from '../core/permissions';
+import { ROLE_LABELS, STAFF_ROLES, isTechnician } from '../core/permissions';
 import { Router } from '../core/router';
 import { batched } from '../core/tx';
 import { audit, diff, getCatalog, getUsers, invalidate } from './shared';
@@ -94,7 +94,7 @@ async function publicUser(ctx: Ctx, u: Profile & { mustChangePassword?: boolean 
 export function registerUsers(r: Router) {
   /** Técnicos activos (para asignaciones y filtros). */
   r.get('/users/technicians', { access: 'staff' }, async ({ ctx }) =>
-    sortBy((await getUsers(ctx)).filter((u) => u.active && ['TECNICO', 'RESPONSABLE_TECNICO'].includes(u.role)), (u) => u.name.toLowerCase()).map((u) => ({
+    sortBy((await getUsers(ctx)).filter((u) => u.active && isTechnician(u.role)), (u) => u.name.toLowerCase()).map((u) => ({
       id: u.id,
       name: u.name,
       role: u.role,

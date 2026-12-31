@@ -1,3 +1,4 @@
+import { isTechnician } from '../core/permissions';
 import { collection, doc, getDoc, getDocs, Timestamp, writeBatch } from 'firebase/firestore';
 import QRCode from 'qrcode';
 import { z } from 'zod';
@@ -57,7 +58,7 @@ const linkSchema = z.object({
 
 async function checkRefs(ctx: Ctx, data: { branchId?: string | null; assignedTechId?: string | null }) {
   if (data.branchId && !(await getCatalog(ctx)).branches.some((b) => b.id === data.branchId && b.active)) throw badRequest('Sede no válida');
-  if (data.assignedTechId && !(await getUsers(ctx)).some((u) => u.id === data.assignedTechId && u.active && ['TECNICO', 'RESPONSABLE_TECNICO'].includes(u.role))) {
+  if (data.assignedTechId && !(await getUsers(ctx)).some((u) => u.id === data.assignedTechId && u.active && isTechnician(u.role))) {
     throw badRequest('Técnico no válido');
   }
 }

@@ -190,6 +190,24 @@ describe('tickets, técnicos y códigos de acceso', () => {
     expect(t.statusHistory.map((h: Any) => h.toStatus)).toEqual(expect.arrayContaining(['EN_DIAGNOSTICO', 'EN_REPARACION', 'EN_PRUEBAS', 'REPARADO', 'PENDIENTE_RECOGIDA', 'ENTREGADO']));
   });
 
+  it('el administrador también trabaja como técnico', async () => {
+    const adminId = (await get(admin, '/auth/me')).user.id;
+    expect((await get(recepcion, '/users/technicians')).map((u: Any) => u.id)).toContain(adminId);
+    // Se le asigna al dar de alta la reparación (asignar es cosa de administración y responsables)…
+    const a = (await repair({ assignedTechId: adminId }, admin)).ticket;
+    expect((await get(recepcion, `/tickets/${a.id}`)).assignedTech?.id).toBe(adminId);
+    // …o después.
+    const b = (await repair()).ticket;
+    await post(admin, `/tickets/${b.id}/assign`, { techId: adminId });
+    expect((await get(recepcion, `/tickets/${b.id}`)).assignedTech?.id).toBe(adminId);
+    // Al empezar el diagnóstico de una reparación sin técnico, se la queda.
+    const c = (await repair()).ticket;
+    const started = await post(admin, `/tickets/${c.id}/status`, { status: 'EN_DIAGNOSTICO' });
+    expect(started.assignedTech?.id ?? (await get(admin, `/tickets/${c.id}`)).assignedTech?.id).toBe(adminId);
+    const mine = await get(admin, '/tickets?techId=me&open=true&pageSize=100');
+    expect(mine.items.map((t: Any) => t.id)).toEqual(expect.arrayContaining([a.id, b.id, c.id]));
+  });
+
   it('genera los documentos PDF', async () => {
     const { ticket, device } = await repair({ accessCode: '1', accessCodeType: 'PIN' });
     for (const path of [`/tickets/${ticket.id}/receipt.pdf`, `/tickets/${ticket.id}/label.pdf`, `/tickets/${ticket.id}/report.pdf`, `/devices/${device.id}/label.pdf`]) {

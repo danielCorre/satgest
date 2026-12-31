@@ -1,3 +1,4 @@
+import { isTechnician } from '../core/permissions';
 import { collection, doc, getDoc, getDocs, orderBy, query, where } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx, Profile } from '../core/context';
@@ -140,7 +141,7 @@ export async function prepareTicket(ctx: Ctx, data: CreateTicket) {
   }
   let tech: Profile | null = null;
   if (data.assignedTechId) {
-    tech = (await getUsers(ctx)).find((u) => u.id === data.assignedTechId && u.active && ['TECNICO', 'RESPONSABLE_TECNICO'].includes(u.role)) ?? null;
+    tech = (await getUsers(ctx)).find((u) => u.id === data.assignedTechId && u.active && isTechnician(u.role)) ?? null;
     if (!tech) throw badRequest('Técnico no válido');
   }
   return { device, client, warranty, tech };
@@ -481,7 +482,7 @@ export function registerTickets(r: Router) {
     const { techId, comment } = parse(z.object({ techId: z.string().nullable(), comment: optStr(1000) }), body);
     let tech: Profile | null = null;
     if (techId) {
-      tech = (await getUsers(ctx)).find((u) => u.id === techId && u.active && ['TECNICO', 'RESPONSABLE_TECNICO'].includes(u.role)) ?? null;
+      tech = (await getUsers(ctx)).find((u) => u.id === techId && u.active && isTechnician(u.role)) ?? null;
       if (!tech) throw badRequest('Técnico no válido');
     }
     const techName = tech?.name ?? 'sin asignar';

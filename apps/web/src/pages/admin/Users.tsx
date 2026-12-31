@@ -32,7 +32,7 @@ interface UserRow {
 
 const STAFF_ROLES: Role[] = ['ADMIN', 'RESPONSABLE_TECNICO', 'TECNICO', 'RECEPCION'];
 const ROLE_HELP: Record<string, string> = {
-  ADMIN: 'Acceso total: configuración, usuarios, auditoría y copias de seguridad.',
+  ADMIN: 'Acceso total: configuración, usuarios, auditoría y copias de seguridad. También repara: se le pueden asignar reparaciones.',
   RESPONSABLE_TECNICO: 'Supervisa el taller: asigna trabajos, control de calidad, presupuestos e informes.',
   TECNICO: 'Trabaja en las reparaciones asignadas: diagnóstico, pruebas, tiempos y materiales.',
   RECEPCION: 'Atiende clientes: alta de equipos y reparaciones, presupuestos y entregas.',
