@@ -13,13 +13,11 @@ export interface Profile {
   active: boolean;
   branchId: string | null;
   departmentId: string | null;
-  clientId: string | null;
   color: string | null;
   lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
   mustChangePassword?: boolean;
-  privacyAcceptedAt?: string | null;
   /** Segundos (epoch): las sesiones iniciadas antes quedan anuladas. */
   revokedAt?: number | null;
   timer?: { ticketId: string; number: string; entryId: string; startedAt: string } | null;
@@ -38,7 +36,7 @@ export interface Ctx {
   auth: Auth;
   options: FirebaseOptions;
   emulator: EmulatorHosts | null;
-  /** Dirección pública de la web (para enlaces de seguimiento, QR y formularios). */
+  /** Dirección de la web (para los códigos QR de resguardos y etiquetas). */
   appUrl: string;
   user: Profile | null;
   /** Índices resumen en vivo (solo personal). */

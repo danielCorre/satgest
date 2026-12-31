@@ -1,8 +1,8 @@
 import { isTechnician } from '../core/permissions';
-import { collection, doc, getDoc, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, orderBy, query } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx, Profile } from '../core/context';
-import { DAY, nowIso, plain, randomCode, ref, ticketNumber } from '../core/db';
+import { DAY, nowIso, plain, ref, ticketNumber } from '../core/db';
 import { badRequest, conflict, forbidden, notFound } from '../core/errors';
 import { csvEnum, matches, optDate, optStr, paged, paginationSchema, parse, reqStr, sortBy } from '../core/http';
 import { INCIDENT_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS } from '../core/labels';
@@ -13,7 +13,7 @@ import { clientCopy, getClient, nextCounter, type ClientDoc } from './clients';
 import { getDevice, type DeviceDoc } from './devices';
 import { exportRows } from './export';
 import { attachmentOf, dataUrlToBlob, prepareFile, storeFile } from './files';
-import { audit, diff, getCompany, getUsers, logActivity, notifyClient, notifyUsers, portalUserIds } from './shared';
+import { audit, diff, getCompany, getUsers, logActivity, notifyClient, notifyUsers } from './shared';
 import {
   actor,
   allowedTransitions,
@@ -53,7 +53,6 @@ const listSchema = paginationSchema.extend({
   overdue: z.enum(['true']).optional(),
   warranty: z.enum(['true', 'false']).optional(),
   pendingAcceptance: z.enum(['true']).optional(),
-  intakeLinkId: z.string().optional(),
   export: z.enum(['csv', 'xlsx']).optional(),
 });
 
@@ -74,7 +73,6 @@ export function filterTickets(all: TicketSummary[], user: Profile, q: z.infer<ty
     if (q.departmentId && t.departmentId !== q.departmentId) return false;
     if (q.clientId && t.clientId !== q.clientId) return false;
     if (q.deviceId && t.deviceId !== q.deviceId) return false;
-    if (q.intakeLinkId === 'any' ? !t.intakeLinkId : q.intakeLinkId && t.intakeLinkId !== q.intakeLinkId) return false;
     if (q.categoryId && t.categoryId !== q.categoryId) return false;
     const rec = new Date(t.receivedAt).getTime();
     if (from !== undefined && rec < from) return false;
@@ -86,12 +84,7 @@ export function filterTickets(all: TicketSummary[], user: Profile, q: z.infer<ty
   });
   if (q.q) {
     const term = q.q.trim();
-    const digits = term.replace(/\D/g, '');
-    rows = rows.filter(
-      (t) =>
-        matches(term, t.number, t.problemDescription, t.client.name, t.client.taxId, t.device.serialNumber, t.device.brand, t.device.model) ||
-        (digits.length >= 4 && !!t.client.phone?.replace(/\D/g, '').includes(digits)),
-    );
+    rows = rows.filter((t) => matches(term, t.number, t.problemDescription, t.client.name, t.client.center, t.device.serialNumber, t.device.brand, t.device.model));
   }
   return rows;
 }
@@ -154,7 +147,7 @@ export async function createTicketTx(
   user: Profile,
   data: CreateTicket,
   pre: Awaited<ReturnType<typeof prepareTicket>>,
-  extra: { intakeLink?: { id: string; name: string } | null; signatureFileId?: string | null; signature?: ReturnType<typeof attachmentOf> | null; system?: string } = {},
+  extra: { signatureFileId?: string | null; signature?: ReturnType<typeof attachmentOf> | null; system?: string } = {},
 ) {
   const company = await getCompany(ctx);
   const catalog = await import('./shared').then((m) => m.getCatalog(ctx));
@@ -163,15 +156,12 @@ export async function createTicketTx(
   const seq = await nextCounter(t, ctx, `ticket-${year}`);
   const now = nowIso();
   const number = ticketNumber(year, seq);
-  const trackingCode = randomCode(8);
   const branchId = data.branchId ?? user.branchId ?? null;
   const branch = catalog.branches.find((b) => b.id === branchId);
   const department = catalog.departments.find((d) => d.id === data.departmentId);
   const tk: TicketDoc = {
     id: doc(collection(ctx.db, 'tickets')).id,
     number,
-    trackingCode,
-    trackingId: `${number}_${trackingCode}`,
     indexKey: newIndexKey(now),
     clientId: client.id,
     deviceId: device.id,
@@ -179,7 +169,6 @@ export async function createTicketTx(
     departmentId: data.departmentId ?? null,
     assignedTechId: tech?.id ?? null,
     createdById: user.id,
-    intakeLinkId: extra.intakeLink?.id ?? null,
     client: clientCopy(client),
     device: { id: device.id, brand: device.brand, model: device.model, serialNumber: device.serialNumber, inventoryNumber: device.inventoryNumber, categoryId: device.categoryId, category: device.category },
     assignedTech: tech ? { id: tech.id, name: tech.name, color: tech.color } : null,
@@ -188,7 +177,6 @@ export async function createTicketTx(
     qcBy: null,
     branch: branch ? { id: branch.id, name: branch.name } : null,
     department: department ? { id: department.id, name: department.name } : null,
-    intakeLink: extra.intakeLink ?? null,
     receivedAt: now,
     incidentType: warranty ? 'GARANTIA' : data.incidentType,
     priority: data.priority,
@@ -218,13 +206,11 @@ export async function createTicketTx(
     deliveredAt: null,
     deliveredById: null,
     deliveredToName: null,
-    deliveredToDocument: null,
     deliveryNotes: null,
     qcById: null,
     qcAt: null,
     qcNotes: null,
     overdueNotifiedAt: null,
-    unreadClientMessages: 0,
     createdAt: now,
     updatedAt: now,
     statusHistory: [{ id: crypto.randomUUID(), fromStatus: null, toStatus: 'RECIBIDO', comment: extra.system ?? 'Alta del ticket', createdAt: now, user: { id: user.id, name: user.name } }],
@@ -255,8 +241,6 @@ export async function createTicketTx(
     }
   }
   saveTicket(t, ctx, tk);
-  // Documento público de seguimiento: datos fijos que no cambian con el ticket.
-  t.set(ref(ctx, 'tracking', tk.trackingId), { trackingCode, createdAt: now, pendingQuotes: {}, quotes: {} }, { merge: true });
   return { ticket: tk, events };
 }
 
@@ -270,11 +254,10 @@ export async function afterCreate(w: Writer, ctx: Ctx, user: Profile, tk: Ticket
 
 export async function notifyTicketClient(w: Writer, ctx: Ctx, event: NotificationEvent, tk: TicketDoc, extra?: Record<string, string>, quote?: { id: string; number: string; total: number; validUntil: string }) {
   await notifyClient(w, ctx, event, {
-    client: { ...tk.client, preferredChannel: tk.client.preferredChannel },
+    client: tk.client,
     ticket: { ...tk, device: tk.device },
     quote: quote ?? null,
     extra,
-    portalUserIds: await portalUserIds(ctx, tk.clientId).catch(() => []),
   });
 }
 
@@ -305,13 +288,8 @@ export async function changeStatus(
 
 export async function ticketDetail(ctx: Ctx, user: Profile, id: string) {
   const t = await loadTicket(ctx, user, id);
-  const [acts, msgs, company] = await Promise.all([
-    getDocs(query(collection(ctx.db, 'tickets', t.id, 'activities'), orderBy('createdAt', 'desc'))),
-    getDocs(query(collection(ctx.db, 'tracking', t.trackingId, 'messages'), orderBy('createdAt', 'asc'))),
-    getCompany(ctx),
-  ]);
+  const [acts, company] = await Promise.all([getDocs(query(collection(ctx.db, 'tickets', t.id, 'activities'), orderBy('createdAt', 'desc'))), getCompany(ctx)]);
   const minutes = t.timeEntries.reduce((s, e) => s + (e.endedAt ? e.minutes : Math.round((Date.now() - new Date(e.startedAt).getTime()) / 60000)), 0);
-  const messages = msgs.docs.map((m) => plain({ id: m.id, ...(m.data() as Record<string, unknown>) }) as { id: string; fromClient: boolean; readAt: string | null });
   return {
     ...t,
     activities: acts.docs.map((a) => plain({ id: a.id, ...a.data() })),
@@ -319,13 +297,11 @@ export async function ticketDetail(ctx: Ctx, user: Profile, id: string) {
     timeEntries: sortBy(t.timeEntries, (x) => x.startedAt, 'desc'),
     attachments: sortBy(t.attachments, (x) => x.createdAt, 'desc'),
     quotes: sortBy(t.quotes, (x) => x.issueDate, 'desc'),
-    messages,
     canViewAccessCode: t.hasAccessCode && (can(user, 'tickets.accessCode.manage') || (can(user, 'tickets.accessCode.view') && (user.role !== 'TECNICO' || t.assignedTechId === user.id))),
     overdue: isOverdue(t),
     allowedTransitions: allowedTransitions(t, user, { requireQualityControl: company.requireQualityControl }),
     requireQualityControl: company.requireQualityControl,
     totals: { minutes, materialsPrice: t.materials.reduce((s, m) => s + m.unitPrice * m.quantity, 0) },
-    unreadClientMessages: messages.filter((m) => m.fromClient && !m.readAt).length,
   };
 }
 
@@ -382,7 +358,7 @@ export function registerTickets(r: Router) {
         { header: 'Prioridad', value: (t) => PRIORITY_LABELS[t.priority] },
         { header: 'Tipo', value: (t) => INCIDENT_LABELS[t.incidentType], width: 22 },
         { header: 'Cliente', value: (t) => t.client.name, width: 30 },
-        { header: 'Teléfono', value: (t) => t.client.phone },
+        { header: 'Centro', value: (t) => t.client.center, width: 24 },
         { header: 'Equipo', value: (t) => `${t.device.category.name} ${t.device.brand} ${t.device.model}`, width: 30 },
         { header: 'Nº serie', value: (t) => t.device.serialNumber },
         { header: 'Técnico', value: (t) => t.assignedTech?.name },
@@ -550,7 +526,6 @@ export function registerTickets(r: Router) {
     const data = parse(
       z.object({
         deliveredToName: reqStr(150, 'Indique quién recoge el equipo'),
-        deliveredToDocument: optStr(30),
         deliveryNotes: optStr(2000),
         signature: optStr(3_000_000),
         createWarranty: z.boolean().default(true),
@@ -573,7 +548,6 @@ export function registerTickets(r: Router) {
         deliveredById: user.id,
         deliveredBy: { id: user.id, name: user.name },
         deliveredToName: data.deliveredToName,
-        deliveredToDocument: data.deliveredToDocument ?? null,
         deliveryNotes: data.deliveryNotes ?? null,
       },
       before: (t, tk) => {
@@ -613,9 +587,7 @@ export function registerTickets(r: Router) {
     const data = parse(z.object({ content: reqStr(5000), isPublic: z.boolean().default(false) }), body);
     const tk = await loadTicket(ctx, user, params.id!);
     return batched(ctx, (w) => {
-      const a = logActivity(w, ctx, tk, 'NOTA', data.content, { isPublic: data.isPublic });
-      if (data.isPublic) w.set(ref(ctx, 'tracking', tk.trackingId), { updatedAt: nowIso() }, { merge: true });
-      return a;
+      return logActivity(w, ctx, tk, 'NOTA', data.content, { isPublic: data.isPublic });
     });
   });
 
@@ -691,41 +663,6 @@ export function registerTickets(r: Router) {
       return tk;
     });
     await audit(ctx, { action: 'ELIMINAR_CODIGO_ACCESO', entity: 'Ticket', entityId: tk.id, summary: tk.number });
-  });
-
-  // ── Mensajes con el cliente ──
-
-  r.post('/tickets/:id/messages', { perms: ['tickets.update', 'tech.work'] }, async ({ ctx, user, params, body }) => {
-    const data = parse(z.object({ body: reqStr(5000), notify: z.boolean().default(true) }), body);
-    const tk = await loadTicket(ctx, user, params.id!);
-    const unread = await getDocs(query(collection(ctx.db, 'tracking', tk.trackingId, 'messages'), where('readAt', '==', null)));
-    const r0 = doc(collection(ctx.db, 'tracking', tk.trackingId, 'messages'));
-    const msg = { fromClient: false, body: data.body, author: { id: user.id, name: user.name }, readAt: null, createdAt: nowIso() };
-    await batched(ctx, async (w) => {
-      w.set(r0, msg);
-      for (const m of unread.docs) if (m.data().fromClient) w.update(m.ref, { readAt: nowIso() });
-      logActivity(w, ctx, tk, 'MENSAJE', 'Mensaje enviado al cliente');
-      w.update(ref(ctx, 'tickets', tk.id), { unreadClientMessages: 0 });
-      ticketIndex(ctx).put(w, tk.indexKey, tk.id, { ...(await import('./tickets-core')).summarize(tk), unreadClientMessages: 0 });
-      if (data.notify) await notifyTicketClient(w, ctx, 'MENSAJE_SAT', tk, { mensaje: data.body });
-    });
-    return { id: r0.id, ...msg };
-  });
-
-  r.post('/tickets/:id/messages/read', { perms: ['tickets.view'] }, async ({ ctx, user, params }) => {
-    const tk = await loadTicket(ctx, user, params.id!);
-    const unread = await getDocs(query(collection(ctx.db, 'tracking', tk.trackingId, 'messages'), where('readAt', '==', null)));
-    const pending = unread.docs.filter((m) => m.data().fromClient);
-    if (!pending.length && !tk.unreadClientMessages) return { ok: true };
-    const { summarize } = await import('./tickets-core');
-    await batched(ctx, (w) => {
-      for (const m of pending) w.update(m.ref, { readAt: nowIso() });
-      if (can(user, 'tickets.update', 'tech.work')) {
-        w.update(ref(ctx, 'tickets', tk.id), { unreadClientMessages: 0 });
-        ticketIndex(ctx).put(w, tk.indexKey, tk.id, { ...summarize(tk), unreadClientMessages: 0 });
-      }
-    });
-    return { ok: true };
   });
 
   // ── Documentos ──

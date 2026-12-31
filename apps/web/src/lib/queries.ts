@@ -15,7 +15,6 @@ export interface PublicCompany {
   hasLogo: boolean;
   /** Logotipo como imagen (data URL), o null. */
   logo: string | null;
-  privacyNotice: string;
   /** false mientras no se haya hecho la instalación inicial. */
   installed?: boolean;
 }
@@ -26,8 +25,6 @@ export interface CompanySettings {
   name: string;
   legalName: string;
   taxId: string;
-  defaultTaxRate: number;
-  hourlyRate: number;
   quoteValidityDays: number;
   warrantyDays: number;
   defaultRepairDays: number;
@@ -49,14 +46,6 @@ export const useTechnicians = () => {
 };
 export const useStaff = () => useQuery({ queryKey: ['staff'], queryFn: () => api.get<UserRef[]>('/users/staff'), staleTime: STALE });
 
-export interface TaxRate {
-  id: string;
-  name: string;
-  rate: number;
-  isDefault: boolean;
-  active: boolean;
-}
-export const useTaxRates = () => useQuery({ queryKey: ['tax-rates'], queryFn: () => api.get<TaxRate[]>('/settings/tax-rates'), staleTime: STALE });
 
 export interface Category {
   id: string;

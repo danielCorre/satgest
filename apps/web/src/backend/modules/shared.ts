@@ -1,4 +1,4 @@
-import { addDoc, arrayUnion, collection, doc, getDocs, query, serverTimestamp, where, type DocumentReference } from 'firebase/firestore';
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, where, type DocumentReference } from 'firebase/firestore';
 import type { Ctx, Profile } from '../core/context';
 import { nowIso, read, ref } from '../core/db';
 import { COMPANY_DEFAULTS, type Company } from '../core/defaults';
@@ -42,13 +42,6 @@ export interface Department {
   active: boolean;
   createdAt: string;
 }
-export interface TaxRate {
-  id: string;
-  name: string;
-  rate: number;
-  isDefault: boolean;
-  active: boolean;
-}
 export interface Category {
   id: string;
   name: string;
@@ -58,21 +51,20 @@ export interface Category {
 export interface Catalog {
   branches: Branch[];
   departments: Department[];
-  taxRates: TaxRate[];
   categories: Category[];
 }
 
 export async function getCatalog(ctx: Ctx): Promise<Catalog> {
   return cached(ctx, 'catalog', 30_000, async () => {
     const c = await read<Partial<Catalog>>(ref(ctx, 'config', 'catalog'));
-    return { branches: c?.branches ?? [], departments: c?.departments ?? [], taxRates: c?.taxRates ?? [], categories: c?.categories ?? [] };
+    return { branches: c?.branches ?? [], departments: c?.departments ?? [], categories: c?.categories ?? [] };
   });
 }
 
 export const companyAddressLines = (c: Company) =>
   [c.address, [c.postalCode, c.city].filter(Boolean).join(' '), c.province].filter((s): s is string => !!s && s.trim() !== '');
 
-/** Personal (y usuarios del portal) para nombres, asignaciones y avisos. */
+/** Personal para nombres, asignaciones y avisos. */
 export async function getUsers(ctx: Ctx): Promise<Profile[]> {
   return cached(ctx, 'users', 60_000, async () => {
     const snap = await getDocs(query(collection(ctx.db, 'users'), where('role', 'in', STAFF_ROLES)));
@@ -151,7 +143,7 @@ export async function notifyRoles(w: Writer, ctx: Ctx, roles: Role[], title: str
 export function logActivity(
   w: Writer,
   ctx: Ctx,
-  t: { id: string; trackingId: string },
+  t: { id: string },
   type: ActivityType,
   content: string,
   opts: { isPublic?: boolean; meta?: unknown; user?: { id: string; name: string } | null } = {},
@@ -161,9 +153,6 @@ export function logActivity(
   const createdAt = nowIso();
   const row = { type, content, isPublic: opts.isPublic ?? false, meta: opts.meta ?? null, user, createdAt };
   w.set(r, row);
-  if (row.isPublic) {
-    w.set(ref(ctx, 'tracking', t.trackingId), { activities: arrayUnion({ id: r.id, type, content, at: createdAt }) }, { merge: true });
-  }
   return { id: r.id, ...row };
 }
 
@@ -172,7 +161,6 @@ export function logActivity(
 export const EVENT_LABELS: Record<NotificationEvent, string> = {
   EQUIPO_REGISTRADO: 'Equipo registrado',
   TICKET_ABIERTO: 'Ticket abierto',
-  SOLICITUD_RECIBIDA: 'Solicitud recibida (formulario web)',
   DIAGNOSTICO_COMPLETADO: 'Diagnóstico completado',
   PRESUPUESTO_ENVIADO: 'Presupuesto enviado',
   PRESUPUESTO_APROBADO: 'Presupuesto aprobado',
@@ -180,8 +168,6 @@ export const EVENT_LABELS: Record<NotificationEvent, string> = {
   REPARACION_TERMINADA: 'Reparación terminada',
   LISTO_PARA_RECOGER: 'Equipo listo para recoger',
   EQUIPO_ENTREGADO: 'Equipo entregado',
-  MENSAJE_SAT: 'Mensaje del servicio técnico',
-  ACCESO_PORTAL: 'Acceso al portal de clientes',
   RESTABLECER_CONTRASENA: 'Restablecer contraseña',
 };
 
@@ -196,8 +182,6 @@ export const TEMPLATE_VARIABLES = [
   'ticket_problema',
   'fecha_entrada',
   'fecha_estimada',
-  'codigo_seguimiento',
-  'enlace_seguimiento',
   'observaciones',
   'equipo',
   'equipo_serie',
@@ -205,8 +189,6 @@ export const TEMPLATE_VARIABLES = [
   'presupuesto_numero',
   'presupuesto_total',
   'presupuesto_validez',
-  'portal_url',
-  'mensaje',
 ] as const;
 
 const SECTION = /\{\{([#^])\s*(\w+)\s*\}\}([\s\S]*?)\{\{\/\s*\2\s*\}\}/g;
@@ -247,20 +229,15 @@ export async function getTemplates(ctx: Ctx): Promise<Template[]> {
   });
 }
 
-export const trackingUrl = (ctx: Ctx, number: string, code: string) =>
-  `${ctx.appUrl}/seguimiento?numero=${encodeURIComponent(number)}&codigo=${encodeURIComponent(code)}`;
-
 export interface NotifyTarget {
-  client: { id: string; name: string; type?: string; contactPerson?: string | null; email: string | null; phone: string | null; preferredChannel: string; anonymizedAt?: string | null } | null;
+  client: { id: string; name: string; email: string | null; anonymizedAt?: string | null } | null;
   ticket?: {
     id: string;
     number: string;
-    trackingId: string;
     status: keyof typeof TICKET_STATUS_LABELS;
     problemDescription: string;
     receivedAt: string;
     estimatedDate: string | null;
-    trackingCode: string;
     publicNotes: string | null;
     initialDiagnosis: string | null;
     device: { brand: string; model: string; serialNumber: string | null };
@@ -268,15 +245,12 @@ export interface NotifyTarget {
   } | null;
   quote?: { id: string; number: string; total: number; validUntil: string } | null;
   extra?: Record<string, string>;
-  /** Hay usuarios del portal para este cliente (para incluir el enlace). */
-  portalUserIds?: string[];
 }
 
 /**
- * Prepara las comunicaciones al cliente de un evento según su canal preferido y los canales
- * activos en Configuración. En el plan gratuito de Firebase no hay servidor que envíe correos ni
- * WhatsApp, así que quedan en «Comunicaciones» listas para enviarse con un clic desde el correo
- * o el WhatsApp del taller. También crea el aviso en el portal para los usuarios del cliente.
+ * Prepara el aviso por correo al cliente de un evento (si tiene correo y los avisos están activos
+ * en Configuración). En el plan gratuito de Firebase no hay servidor que envíe correos, así que
+ * quedan en «Comunicaciones» listos para enviarse con un clic desde el correo del servicio técnico.
  */
 export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent, target: NotifyTarget) {
   const { client, ticket, quote } = target;
@@ -287,9 +261,8 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
     empresa_telefono: company.phone ?? '',
     empresa_email: company.email ?? '',
     empresa_direccion: companyAddressLines(company).join(', '),
-    cliente_nombre: client.contactPerson && client.type === 'EMPRESA' ? client.contactPerson : client.name,
+    cliente_nombre: client.name,
   };
-  if (target.portalUserIds?.length) vars.portal_url = `${ctx.appUrl}/portal`;
   if (ticket) {
     Object.assign(vars, {
       ticket_numero: ticket.number,
@@ -297,8 +270,6 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
       ticket_problema: ticket.problemDescription,
       fecha_entrada: fmtDateTime(new Date(ticket.receivedAt)),
       fecha_estimada: ticket.estimatedDate ? fmtDate(new Date(ticket.estimatedDate)) : 'pendiente de determinar',
-      codigo_seguimiento: ticket.trackingCode,
-      enlace_seguimiento: trackingUrl(ctx, ticket.number, ticket.trackingCode),
       observaciones: ticket.publicNotes ?? '',
       equipo: `${ticket.device.brand} ${ticket.device.model}`.trim(),
       equipo_serie: ticket.device.serialNumber ?? '',
@@ -307,15 +278,10 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
   }
   if (quote) {
     Object.assign(vars, { presupuesto_numero: quote.number, presupuesto_total: formatEUR(quote.total), presupuesto_validez: fmtDate(new Date(quote.validUntil)) });
-    if (!vars.enlace_seguimiento && vars.portal_url) vars.enlace_seguimiento = `${ctx.appUrl}/portal/presupuestos`;
   }
   Object.assign(vars, target.extra ?? {});
 
-  const channels: MessageChannel[] = [];
-  const pref = client.preferredChannel;
-  if (company.notifyByEmail && client.email && (pref === 'EMAIL' || pref === 'AMBOS')) channels.push('EMAIL');
-  if (company.notifyByWhatsapp && client.phone && (pref === 'WHATSAPP' || pref === 'AMBOS')) channels.push('WHATSAPP');
-  if (pref === 'WHATSAPP' && !company.notifyByWhatsapp && company.notifyByEmail && client.email) channels.push('EMAIL');
+  const channels: MessageChannel[] = company.notifyByEmail && client.email ? ['EMAIL'] : [];
 
   const templates = await getTemplates(ctx);
   for (const channel of channels) {
@@ -330,7 +296,7 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
       ticketId: ticket?.id ?? null,
       ticket: ticket ? { id: ticket.id, number: ticket.number } : null,
       quoteId: quote?.id ?? null,
-      recipient: channel === 'EMAIL' ? client.email : client.phone,
+      recipient: client.email,
       subject: tpl.subject ? renderTemplate(tpl.subject, vars) : null,
       body: renderTemplate(tpl.body, vars),
       status: 'PENDIENTE',
@@ -341,16 +307,6 @@ export async function notifyClient(w: Writer, ctx: Ctx, event: NotificationEvent
       createdAt: nowIso(),
     });
   }
-  if (target.portalUserIds?.length) {
-    const title = EVENT_LABELS[event] + (vars.ticket_numero ? ` · ${vars.ticket_numero}` : '');
-    notifyUsers(w, ctx, target.portalUserIds, title, vars.ticket_estado ? `Estado actual: ${vars.ticket_estado}` : null, ticket ? `/portal/reparaciones/${ticket.trackingId}` : '/portal');
-  }
-}
-
-/** Usuarios del portal activos de un cliente. */
-export async function portalUserIds(ctx: Ctx, clientId: string): Promise<string[]> {
-  const snap = await getDocs(query(collection(ctx.db, 'users'), where('clientId', '==', clientId)));
-  return snap.docs.filter((d) => d.data().active !== false && d.data().role === 'CLIENTE').map((d) => d.id);
 }
 
 export type { DocumentReference };

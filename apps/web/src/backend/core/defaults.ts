@@ -12,7 +12,6 @@ export const DELIVERY_CONDITIONS = `El cliente declara recibir el equipo y los a
 
 export const PRIVACY = `Responsable: la empresa indicada en la cabecera. Finalidad: gestionar la reparación del equipo y las comunicaciones relacionadas con el servicio. Legitimación: ejecución del contrato de servicio y obligaciones legales. Conservación: durante la relación y los plazos legales aplicables. Derechos: puede ejercer sus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad dirigiéndose a la dirección de la empresa, así como reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).`;
 
-
 export const CATEGORIES = [
   'Ordenador de sobremesa',
   'Portátil',
@@ -26,13 +25,6 @@ export const CATEGORIES = [
   'Equipo de sonido',
   'Sistema electrónico industrial',
   'Otro dispositivo electrónico',
-];
-
-export const TAX_RATES = [
-  { name: 'IVA general', rate: 21, isDefault: true },
-  { name: 'IVA reducido', rate: 10, isDefault: false },
-  { name: 'IVA superreducido', rate: 4, isDefault: false },
-  { name: 'Exento', rate: 0, isDefault: false },
 ];
 
 export const DEPARTMENTS = ['Informática', 'Electrónica', 'Electrónica industrial'];
@@ -51,8 +43,6 @@ export const COMPANY_DEFAULTS = {
   email: null as string | null,
   website: null as string | null,
   logoFileId: null as string | null,
-  defaultTaxRate: 21,
-  hourlyRate: 35,
   quoteValidityDays: 30,
   warrantyDays: 90,
   defaultRepairDays: 7,
@@ -65,6 +55,5 @@ export const COMPANY_DEFAULTS = {
   deliveryConditions: DELIVERY_CONDITIONS,
   privacyNotice: PRIVACY,
   notifyByEmail: true,
-  notifyByWhatsapp: false,
 };
 export type Company = typeof COMPANY_DEFAULTS & { updatedAt?: string };

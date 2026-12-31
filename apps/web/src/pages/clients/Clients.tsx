@@ -1,33 +1,34 @@
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileSpreadsheet, KeyRound, Pencil, Plus, ShieldCheck, Trash } from 'lucide-react';
+import { Download, FileSpreadsheet, Pencil, Plus, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ClientFormModal, DeviceFormModal, type Client } from '@/components/forms';
 import { useConfirm, useToast } from '@/components/feedback';
-import { Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Input, Loading, Modal, PageHeader, Pagination, SearchInput, Select, StatCard, Tabs } from '@/components/ui';
+import { Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Loading, PageHeader, Pagination, SearchInput, Select, StatCard, Tabs } from '@/components/ui';
 import { TicketsTable, type TicketRow } from '@/pages/tickets/TicketsTable';
 import { api, download, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format';
+import { fmtDate, fmtMoney } from '@/lib/format';
 import { useAction, useUrlFilters } from '@/lib/hooks';
-import { CLIENT_TYPE, CONTACT_CHANNEL, QUOTE_STATUS, QUOTE_STATUS_TONE } from '@/lib/labels';
+import { QUOTE_STATUS, QUOTE_STATUS_TONE } from '@/lib/labels';
 
 type ClientRow = Client & { openTickets: number; _count: { devices: number; tickets: number } };
 
 export function ClientsPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
-  const { filters, setFilter } = useUrlFilters({ q: '', type: '', active: 'true', page: '1' });
+  const { filters, setFilter } = useUrlFilters({ q: '', center: '', active: 'true', page: '1' });
   const [creating, setCreating] = useState(false);
   const toast = useToast();
-  const params = { q: filters.q, type: filters.type, active: filters.active, page: filters.page, pageSize: 25, sort: 'name', dir: 'asc' };
+  const params = { q: filters.q, center: filters.center, active: filters.active, page: filters.page, pageSize: 25, sort: 'name', dir: 'asc' };
+  const centers = useQuery({ queryKey: ['clients', 'centers'], queryFn: () => api.get<string[]>('/clients/centers'), staleTime: 60_000 });
   const q = useQuery({ queryKey: ['clients', params], queryFn: () => api.get<Paged<ClientRow>>('/clients', params) });
 
   return (
     <>
       <PageHeader
         title="Clientes"
-        subtitle="Particulares y empresas"
+        subtitle="Personas de la Fundación que solicitan reparaciones"
         actions={
           <>
             <Button icon={<FileSpreadsheet className="size-4" />} onClick={() => download('/clients', { ...params, export: 'xlsx' }).catch(toast.error)}>
@@ -46,8 +47,8 @@ export function ClientsPage() {
       />
       <div className="card">
         <div className="flex flex-wrap gap-2 border-b border-slate-100 p-3">
-          <SearchInput className="w-full sm:w-80" value={filters.q} onChange={(v) => setFilter({ q: v })} placeholder="Nombre, teléfono, email, NIF o código…" />
-          <Select className="w-40" value={filters.type} onChange={(e) => setFilter({ type: e.target.value })} placeholder="Todos los tipos" options={Object.entries(CLIENT_TYPE).map(([value, label]) => ({ value, label }))} />
+          <SearchInput className="w-full sm:w-80" value={filters.q} onChange={(v) => setFilter({ q: v })} placeholder="Nombre, correo, centro o código…" />
+          <Select className="w-56" value={filters.center} onChange={(e) => setFilter({ center: e.target.value })} placeholder="Todos los centros" options={(centers.data ?? []).map((c) => ({ value: c, label: c }))} />
           <Select
             className="w-36"
             value={filters.active}
@@ -75,24 +76,11 @@ export function ClientsPage() {
                 cell: (r) => (
                   <div>
                     <p className="font-medium text-slate-900">{r.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {CLIENT_TYPE[r.type]}
-                      {r.contactPerson && ` · ${r.contactPerson}`}
-                    </p>
+                    <p className="text-xs text-slate-500">{r.email}</p>
                   </div>
                 ),
               },
-              { header: 'NIF', cell: (r) => r.taxId ?? '—' },
-              {
-                header: 'Contacto',
-                cell: (r) => (
-                  <div className="text-xs">
-                    <p>{r.phone ?? '—'}</p>
-                    <p className="text-slate-500">{r.email}</p>
-                  </div>
-                ),
-              },
-              { header: 'Población', cell: (r) => r.city ?? '—' },
+              { header: 'Centro o departamento', cell: (r) => r.center ?? '—' },
               { header: 'Equipos', align: 'center', cell: (r) => r._count.devices },
               { header: 'Abiertos', align: 'center', cell: (r) => (r.openTickets ? <Badge tone="orange">{r.openTickets}</Badge> : <span className="text-slate-400">0</span>) },
               { header: 'Alta', cell: (r) => fmtDate(r.createdAt) },
@@ -109,11 +97,10 @@ export function ClientsPage() {
 interface ClientDetail extends Client {
   branch: { id: string; name: string } | null;
   devices: { id: string; brand: string; model: string; serialNumber: string | null; inventoryNumber: string | null; active: boolean; category: { name: string }; _count: { tickets: number }; createdAt: string }[];
-  users: { id: string; email: string; name: string; active: boolean; lastLoginAt: string | null; activated: boolean; createdAt: string }[];
   stats: { openTickets: number; closedTickets: number; quotesPending: number };
 }
 
-type Tab = 'resumen' | 'equipos' | 'reparaciones' | 'presupuestos' | 'portal' | 'rgpd';
+type Tab = 'resumen' | 'equipos' | 'reparaciones' | 'presupuestos' | 'rgpd';
 
 export function ClientDetailPage() {
   const { id = '' } = useParams();
@@ -144,7 +131,7 @@ export function ClientDetailPage() {
             {anonymized && <Badge tone="red">Anonimizado</Badge>}
           </span>
         }
-        subtitle={`${CLIENT_TYPE[c.type]}${c.taxId ? ` · ${c.taxId}` : ''} · cliente desde ${fmtDate(c.createdAt)}`}
+        subtitle={`${c.center ? `${c.center} · ` : ''}cliente desde ${fmtDate(c.createdAt)}`}
         actions={
           !anonymized && (
             <>
@@ -175,37 +162,23 @@ export function ClientDetailPage() {
           { value: 'equipos', label: 'Equipos', count: c.devices.length },
           { value: 'reparaciones', label: 'Reparaciones', count: c.stats.openTickets + c.stats.closedTickets },
           { value: 'presupuestos', label: 'Presupuestos', hidden: !can('quotes.view') },
-          { value: 'portal', label: 'Acceso al portal', hidden: !can('clients.portal') },
           { value: 'rgpd', label: 'Protección de datos', hidden: !can('clients.delete') },
         ]}
       />
       {tab === 'resumen' && (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Card title="Datos de contacto" className="lg:col-span-2">
+          <Card title="Datos" className="lg:col-span-2">
             <DefinitionList
               items={[
-                ['Nombre / razón social', c.name],
-                ['Nombre comercial', c.tradeName],
-                ['DNI / NIE / CIF', c.taxId],
-                ['Persona de contacto', c.contactPerson],
-                ['Teléfono', c.phone && <a className="link" href={`tel:${c.phone}`}>{c.phone}</a>],
-                ['Teléfono 2', c.phone2],
+                ['Nombre y apellidos', c.name],
                 ['Correo electrónico', c.email && <a className="link" href={`mailto:${c.email}`}>{c.email}</a>],
-                ['Avisos por', CONTACT_CHANNEL[c.preferredChannel]],
-                ['Dirección', [c.address, [c.postalCode, c.city].filter(Boolean).join(' '), c.province, c.country].filter(Boolean).join(', ')],
-                ['Sucursal', c.branch?.name],
+                ['Centro o departamento', c.center],
+                ['Sede del servicio técnico', c.branch?.name],
               ]}
             />
           </Card>
-          <Card title="Observaciones y consentimientos">
+          <Card title="Observaciones internas">
             <p className="text-sm whitespace-pre-line text-slate-700">{c.notes || <span className="text-slate-400">Sin observaciones</span>}</p>
-            <div className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-sm">
-              <p className="flex items-center gap-1.5">
-                <ShieldCheck className={`size-4 ${c.privacyAcceptedAt ? 'text-emerald-600' : 'text-slate-300'}`} />
-                {c.privacyAcceptedAt ? `Política de privacidad aceptada el ${fmtDate(c.privacyAcceptedAt)}` : 'Sin aceptación de la política de privacidad registrada'}
-              </p>
-              <p className="text-slate-600">Comunicaciones comerciales: {c.marketingConsent ? 'sí' : 'no'}</p>
-            </div>
           </Card>
         </div>
       )}
@@ -240,7 +213,6 @@ export function ClientDetailPage() {
       )}
       {tab === 'reparaciones' && <ClientTickets clientId={c.id} />}
       {tab === 'presupuestos' && <ClientQuotes clientId={c.id} />}
-      {tab === 'portal' && <PortalAccess client={c} />}
       {tab === 'rgpd' && <GdprPanel client={c} />}
       <ClientFormModal open={editing} onClose={() => setEditing(false)} client={c} />
       <DeviceFormModal open={addingDevice} onClose={() => setAddingDevice(false)} clientId={c.id} />
@@ -292,93 +264,6 @@ function ClientQuotes({ clientId }: { clientId: string }) {
   );
 }
 
-function PortalAccess({ client: c }: { client: ClientDetail }) {
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState(c.email ?? '');
-  const [name, setName] = useState(c.contactPerson ?? c.name);
-  const confirm = useConfirm();
-  const create = useAction(() => api.post(`/clients/${c.id}/portal-users`, { email, name }), {
-    success: `Acceso creado. Se ha enviado a ${email} el correo para elegir la contraseña.`,
-    invalidate: [['client', c.id]],
-    onSuccess: () => setOpen(false),
-  });
-  const resend = useAction((userId: string) => api.post(`/clients/${c.id}/portal-users/${userId}/resend`), {
-    success: 'Correo enviado con el enlace para elegir la contraseña',
-  });
-  const toggle = useAction(({ userId, active }: { userId: string; active: boolean }) => api.patch(`/clients/${c.id}/portal-users/${userId}`, { active }), {
-    success: 'Acceso actualizado',
-    invalidate: [['client', c.id]],
-  });
-
-  return (
-    <Card
-      title="Usuarios del área de clientes"
-      actions={
-        !c.anonymizedAt && (
-          <Button size="sm" variant="primary" icon={<KeyRound className="size-4" />} onClick={() => setOpen(true)}>
-            Dar acceso al portal
-          </Button>
-        )
-      }
-    >
-      <p className="mb-3 text-sm text-slate-600">
-        Con acceso al portal, el cliente puede consultar sus reparaciones, aprobar presupuestos y enviar mensajes. Recibirá un correo con un enlace para elegir su contraseña; si caduca, use «Reenviar invitación». En su primer acceso se le pedirá aceptar la información de privacidad.
-      </p>
-      <DataTable
-        rows={c.users}
-        rowKey={(r) => r.id}
-        empty={<EmptyState title="El cliente no tiene acceso al portal" />}
-        columns={[
-          { header: 'Nombre', cell: (r) => r.name },
-          { header: 'Correo', cell: (r) => r.email },
-          { header: 'Estado', cell: (r) => (!r.active ? <Badge>Desactivado</Badge> : r.activated ? <Badge tone="green">Activo</Badge> : <Badge tone="orange">Pendiente de activar</Badge>) },
-          { header: 'Último acceso', cell: (r) => fmtDateTime(r.lastLoginAt) },
-          {
-            header: '',
-            align: 'right',
-            cell: (r) => (
-              <div className="flex justify-end gap-1">
-                <Button size="sm" onClick={() => resend.mutate(r.id)} loading={resend.isPending && resend.variables === r.id}>
-                  {r.activated ? 'Enviar restablecimiento' : 'Reenviar invitación'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={r.active ? 'danger' : 'secondary'}
-                  onClick={async () => {
-                    if (r.active && !(await confirm({ title: 'Desactivar acceso', message: `${r.email} no podrá entrar en el portal.`, danger: true })).confirmed) return;
-                    toggle.mutate({ userId: r.id, active: !r.active });
-                  }}
-                >
-                  {r.active ? 'Desactivar' : 'Activar'}
-                </Button>
-              </div>
-            ),
-          },
-        ]}
-      />
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Dar acceso al portal"
-        size="sm"
-        footer={
-          <>
-            <Button onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button variant="primary" loading={create.isPending} onClick={() => create.mutate()}>
-              Crear acceso y enviar invitación
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Input label="Nombre de la persona" required value={name} onChange={(e) => setName(e.target.value)} error={create.fieldErrors.name} />
-          <Input label="Correo electrónico (usuario)" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={create.fieldErrors.email} />
-        </div>
-      </Modal>
-    </Card>
-  );
-}
-
 function GdprPanel({ client: c }: { client: ClientDetail }) {
   const confirm = useConfirm();
   const toast = useToast();
@@ -392,21 +277,21 @@ function GdprPanel({ client: c }: { client: ClientDetail }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <Card title="Derecho de acceso y portabilidad">
-        <p className="mb-3 text-sm text-slate-600">Descarga en formato JSON todos los datos del cliente: equipos, reparaciones, presupuestos, garantías y comunicaciones. La descarga queda registrada en la auditoría.</p>
+        <p className="mb-3 text-sm text-slate-600">Descarga en formato JSON todos los datos del cliente: equipos, reparaciones, presupuestos, garantías y avisos enviados. La descarga queda registrada en la auditoría.</p>
         <Button icon={<Download className="size-4" />} onClick={() => download(`/clients/${c.id}/data-export`).catch(toast.error)}>
           Exportar datos
         </Button>
       </Card>
       <Card title="Derecho de supresión (anonimizar)">
         <p className="mb-3 text-sm text-slate-600">
-          Elimina nombre, NIF, contacto y dirección, los accesos al portal, los mensajes del cliente y los códigos de acceso a sus equipos. El historial técnico de las reparaciones se conserva sin datos identificativos.
+          Elimina el nombre, el correo, el centro, las firmas y los códigos de acceso a sus equipos. El historial técnico de las reparaciones se conserva sin datos identificativos.
         </p>
         <Button
           variant="danger"
           disabled={!!c.anonymizedAt}
           loading={anonymize.isPending}
           onClick={async () => {
-            const r = await confirm({ title: 'Anonimizar cliente', message: 'Esta acción es irreversible. Se borrarán los datos de contacto, las firmas, los documentos adjuntos, los códigos de acceso y el acceso al portal. ¿Desea continuar?', danger: true, confirmLabel: 'Anonimizar' });
+            const r = await confirm({ title: 'Anonimizar cliente', message: 'Esta acción es irreversible. Se borrarán el nombre, el correo, el centro, las firmas, los documentos adjuntos y los códigos de acceso. ¿Desea continuar?', danger: true, confirmLabel: 'Anonimizar' });
             if (r.confirmed) anonymize.mutate();
           }}
         >

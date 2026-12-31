@@ -4,12 +4,13 @@ Sistema de ticketing y gestión de reparaciones del servicio de asistencia técn
 
 Funciona **sin servidor propio**: la web se publica gratis en **GitHub Pages** y los datos se guardan en **Firebase** (Authentication para las cuentas y Firestore como base de datos), en el plan gratuito Spark.
 
+Es una herramienta **interna**: solo entra el personal del servicio técnico y solo se registran las reparaciones de personas y centros de la propia fundación. No hay portal de clientes, consulta pública ni formularios de entrada desde fuera.
+
 Cubre todo el ciclo de una reparación:
 
-- entrada de la solicitud: en el mostrador o desde un **formulario web público**;
-- recepción del equipo con resguardo firmado;
+- alta de la reparación por el personal, con resguardo firmado;
 - diagnóstico y trabajo técnico;
-- presupuesto y aceptación del cliente;
+- presupuesto (importes sin impuestos) y registro de la respuesta del solicitante;
 - reparación, pruebas y control de calidad;
 - entrega con firma y garantía.
 
@@ -17,16 +18,14 @@ Es solo ticketing: no incluye facturación, cobros, inventario ni agenda.
 
 | Área | Qué incluye |
 |---|---|
-| Entrada web | Enlaces a un formulario público que cualquier operario puede crear; cada envío se convierte en ticket con aviso interno; código QR para el mostrador; caducidad o desactivación |
-| Recepción | Clientes, equipos (12 tipos), alta de tickets `SAT-2026-00001`, resguardo y etiqueta con QR, firma en pantalla, fotos, código de acceso con acceso restringido |
+| Recepción | Clientes con ficha mínima (nombre, correo, centro o departamento y observaciones), equipos (12 tipos), alta de tickets `SAT-2026-00001`, resguardo y etiqueta con QR, firma en pantalla, fotos, código de acceso con acceso restringido |
 | Taller | Panel del técnico, 15 estados con historial, diagnóstico, ficha técnica, pruebas, tiempos, materiales utilizados, control de calidad |
-| Presupuestos | Mano de obra, piezas, materiales, desplazamiento, servicios y descuentos; IVA configurable; PDF; aceptación o rechazo trazado (portal, enlace público o personal) |
-| Clientes | Portal con sus reparaciones, presupuestos y mensajes; seguimiento público con nº de ticket + código |
-| Comunicaciones | Avisos al cliente redactados con plantillas, listos para enviar con un clic por correo o WhatsApp |
+| Presupuestos | Conceptos de mano de obra, piezas, materiales, desplazamiento, servicios y descuentos, sin impuestos; propuesta con los materiales usados en la reparación; PDF; aceptación o rechazo registrado por el personal (canal, persona y usuario) |
+| Comunicaciones | Avisos al cliente redactados con plantillas, listos para enviar con un clic por correo electrónico |
 | Gestión | Panel con indicadores y gráficas, informes PDF, exportación a Excel/CSV, búsqueda global, garantías |
 | Administración | Usuarios y roles, plantillas de mensajes, datos de la fundación y logotipo, auditoría, copias de seguridad, RGPD |
 
-Roles: **Administrador**, **Recepción**, **Técnico**, **Responsable técnico** y **Cliente**. La interfaz solo muestra a cada rol lo que puede usar, y las **reglas de seguridad de Firestore** (`firestore.rules`) lo vuelven a comprobar en cada lectura y escritura (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos)).
+Roles: **Administrador** (que también repara y puede tener reparaciones asignadas), **Recepción**, **Técnico** y **Responsable técnico**. La interfaz solo muestra a cada rol lo que puede usar, y las **reglas de seguridad de Firestore** (`firestore.rules`) lo vuelven a comprobar en cada lectura y escritura (matriz en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md#4-roles-y-permisos)).
 
 ## Puesta en marcha
 
@@ -52,9 +51,8 @@ Guía paso a paso en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). En resumen:
 |---|---|
 | Datos y permisos | Firestore + reglas de seguridad: cada persona solo puede leer y escribir lo que su rol permite, aunque intente saltarse la interfaz |
 | Cuentas y contraseñas | Firebase Authentication; Firebase envía los correos para elegir o restablecer la contraseña |
-| Lo que envían los clientes sin sesión o desde el portal (formulario web, mensajes, respuestas a presupuestos) | Se guarda en una bandeja de entrada validada por las reglas, y la registra la aplicación de cualquier persona de recepción, responsables o administración que la tenga abierta |
 | Tareas automáticas (caducar presupuestos, avisos de retraso, borrar códigos de acceso caducados) | Se ejecutan cada 3 horas como máximo mientras alguien de esos roles tiene la aplicación abierta (o con **Configuración → Integraciones → Ejecutar ahora**) |
-| Avisos a clientes por correo y WhatsApp | Se preparan con su plantilla en **Comunicaciones** y se envían con un clic desde el correo o WhatsApp del servicio técnico |
+| Avisos a clientes por correo | Se preparan con su plantilla en **Comunicaciones** y se envían con un clic desde el correo del servicio técnico |
 | PDF, Excel y copias de seguridad | Se generan en el navegador |
 | Fotos y documentos | Se guardan en Firestore troceados; las fotos se reducen en el navegador (sin datos de ubicación) y cada archivo puede ocupar hasta 5 MB |
 
@@ -72,7 +70,7 @@ Estructura del repositorio:
 
 ```
 apps/web/src/backend    Lógica de la aplicación sobre Firestore (módulos, permisos, PDF, tareas)
-apps/web/src            Interfaz del personal, portal del cliente y páginas públicas
+apps/web/src            Interfaz del personal (y pantallas de acceso e instalación)
 apps/web/test           Pruebas contra los emuladores de Firebase
 firestore.rules         Reglas de seguridad de Firestore (control de acceso real)
 firebase.json           Configuración de Firebase CLI y de los emuladores
@@ -121,16 +119,16 @@ Requisitos: Node.js 22 o superior y Java 25 o superior (para los emuladores de F
 - el código de acceso: solo lo lee el técnico asignado (o recepción y responsables), nunca otro técnico;
 - que un técnico no pueda saltarse el control de calidad ni enviar presupuestos escribiendo directamente en la base de datos;
 - los documentos PDF;
-- la consulta pública sin datos internos, los mensajes del cliente y la aceptación de presupuestos (una sola respuesta);
+- que sin sesión no se acceda a nada salvo el nombre y el logotipo de la entidad, que no existan la consulta pública, el portal ni los formularios de entrada, y que no se puedan crear cuentas de cliente;
+- que la ficha del cliente solo guarde nombre, correo, centro y observaciones (y pierda los datos de versiones anteriores al editarla), y que anonimizar quite el nombre también de sus equipos y presupuestos;
+- presupuestos sin impuestos, propuestos con los materiales usados, con la respuesta registrada por el personal (una sola vez) y aviso solo por correo;
 - la caducidad automática de presupuestos;
-- el formulario web: creación de cliente, equipo y ticket, borrado de los datos personales de la solicitud y enlaces desactivados;
-- el portal: cada cliente solo ve lo suyo, responde presupuestos y cambia sus preferencias;
 - la auditoría de solo añadir, las comunicaciones pendientes de envío y la copia de seguridad sin códigos de acceso.
 
 ## Documentación
 
 - [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md): proyecto de Firebase, reglas, GitHub Pages y primera instalación.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): arquitectura, modelo de datos, estados, roles y permisos.
-- [docs/INTEGRACIONES.md](docs/INTEGRACIONES.md): correos de Firebase, avisos por correo y WhatsApp, plantillas de mensajes.
+- [docs/INTEGRACIONES.md](docs/INTEGRACIONES.md): correos de Firebase, avisos por correo, plantillas de mensajes.
 - [docs/OPERACION.md](docs/OPERACION.md): uso diario, tareas automáticas, copias de seguridad, límites del plan gratuito.
 - [docs/SEGURIDAD_RGPD.md](docs/SEGURIDAD_RGPD.md): medidas de seguridad y de protección de datos.

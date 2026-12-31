@@ -39,7 +39,7 @@ export async function createAuthUser(ctx: Ctx, email: string, password?: string)
   }
 }
 
-/** Correo de Firebase para elegir contraseña (activación del portal o restablecimiento). */
+/** Correo de Firebase para elegir contraseña (alta de una cuenta o restablecimiento). */
 export async function sendAccessEmail(ctx: Ctx, email: string) {
   ctx.auth.languageCode = 'es';
   try {
@@ -79,7 +79,6 @@ async function publicUser(ctx: Ctx, u: Profile & { mustChangePassword?: boolean 
     active: u.active,
     branchId: u.branchId,
     departmentId: u.departmentId,
-    clientId: u.clientId,
     color: u.color,
     lastLoginAt: u.lastLoginAt,
     lockedUntil: null,
@@ -111,13 +110,12 @@ export function registerUsers(r: Router) {
   r.get('/users', { perms: ['users.manage'] }, async ({ ctx, query: qs }) => {
     const q = parse(
       paginationSchema.extend({
-        role: z.enum(['ADMIN', 'RECEPCION', 'TECNICO', 'RESPONSABLE_TECNICO', 'CLIENTE']).optional(),
+        role: z.enum(['ADMIN', 'RECEPCION', 'TECNICO', 'RESPONSABLE_TECNICO']).optional(),
         active: z.enum(['true', 'false']).optional(),
-        scope: z.enum(['staff', 'clients']).default('staff'),
       }),
       qs,
     );
-    let rows = (await allUsers(ctx)).filter((u) => (q.role ? u.role === q.role : q.scope === 'staff' ? STAFF_ROLES.includes(u.role) : u.role === 'CLIENTE'));
+    let rows = (await allUsers(ctx)).filter((u) => (q.role ? u.role === q.role : STAFF_ROLES.includes(u.role)));
     if (q.active) rows = rows.filter((u) => u.active === (q.active === 'true'));
     if (q.q) rows = rows.filter((u) => matches(q.q!, u.name, u.email));
     const page = paged(sortBy(rows, (u) => u.name.toLowerCase()), q);
@@ -136,7 +134,6 @@ export function registerUsers(r: Router) {
       active: true,
       branchId: data.branchId ?? null,
       departmentId: data.departmentId ?? null,
-      clientId: null,
       color: data.color ?? null,
       lastLoginAt: null,
       mustChangePassword: true,
@@ -164,7 +161,6 @@ export function registerUsers(r: Router) {
     if (!s.exists()) throw notFound('Usuario');
     const before = plain({ ...(s.data() as Profile), id });
     if (data.email && data.email !== before.email) throw badRequest('El correo de acceso no puede cambiarse. Cree un usuario nuevo con el correo correcto y desactive este.');
-    if (before.role === 'CLIENTE' && data.role) throw badRequest('Los usuarios del portal no pueden cambiar de rol');
     if (before.role === 'ADMIN' && ((data.role && data.role !== 'ADMIN') || data.active === false)) {
       const admins = (await allUsers(ctx)).filter((u) => u.role === 'ADMIN' && u.active && u.id !== id).length;
       if (!admins) throw conflict('Debe existir al menos un administrador activo');

@@ -6,8 +6,6 @@ import { getCompany } from '../shared';
 import { C, createDoc, d, drawFooters, drawHeader, ensureSpace, finish, keyValues, loadLogo, paragraph, sectionTitle, signatureBox, table, totalsBlock } from './base';
 
 const DECISION_CHANNEL: Record<string, string> = {
-  PORTAL: 'Portal del cliente',
-  ENLACE_PUBLICO: 'Enlace de consulta',
   PRESENCIAL: 'Presencial',
   TELEFONO: 'Teléfono',
   EMAIL: 'Correo electrónico',
@@ -16,7 +14,7 @@ const DECISION_CHANNEL: Record<string, string> = {
 const pct = (n: number) => `${n.toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`;
 const qty = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 
-/** Lo necesario para el documento: sirve el presupuesto completo (personal) o su vista pública (cliente). */
+/** Lo necesario para el documento del presupuesto. */
 export interface QuotePdfData {
   number: string;
   status: QuoteStatus;
@@ -33,27 +31,17 @@ export interface QuotePdfData {
   ticket: { id: string; number: string } | null;
   device?: { category: string; brand: string; model: string; serialNumber: string | null } | null;
   problemDescription?: string | null;
-  lines: { type: LineType; description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number; lineBase: number }[];
+  lines: { type: LineType; description: string; quantity: number; unitPrice: number; discountPct: number; lineBase: number }[];
 }
 
 export interface QuotePdfClient {
   name: string;
-  taxId?: string | null;
-  address?: string | null;
-  postalCode?: string | null;
-  city?: string | null;
-  province?: string | null;
-  phone?: string | null;
+  center?: string | null;
   email?: string | null;
 }
 
 export async function renderQuotePdf(ctx: Ctx, quote: QuotePdfData, client: QuotePdfClient | null) {
-  const company = await getCompany(ctx).catch(async () => {
-    // Sin sesión (consulta pública): datos públicos de la empresa.
-    const { getPublicCompany } = await import('../settings');
-    const { COMPANY_DEFAULTS } = await import('../../core/defaults');
-    return { ...COMPANY_DEFAULTS, ...((await getPublicCompany(ctx)) ?? {}) } as Awaited<ReturnType<typeof getCompany>>;
-  });
+  const company = await getCompany(ctx);
   const logo = await loadLogo(ctx);
   const doc = createDoc({ title: `Presupuesto ${quote.number}` });
 
@@ -66,12 +54,11 @@ export async function renderQuotePdf(ctx: Ctx, quote: QuotePdfData, client: Quot
   ]);
 
   const cl = client ?? { name: quote.client?.name ?? '' };
-  sectionTitle(doc, 'Cliente');
+  sectionTitle(doc, 'Solicitante');
   keyValues(doc, [
-    ['Nombre / razón social', cl.name],
-    ['NIF / CIF', cl.taxId ?? null],
-    ['Dirección', [cl.address, cl.postalCode, cl.city, cl.province].filter(Boolean).join(', ')],
-    ['Contacto', [cl.phone, cl.email].filter(Boolean).join(' · ')],
+    ['Nombre y apellidos', cl.name],
+    ['Centro o departamento', cl.center ?? null],
+    ['Correo electrónico', cl.email ?? null],
   ]);
 
   if (quote.device) {
@@ -89,11 +76,10 @@ export async function renderQuotePdf(ctx: Ctx, quote: QuotePdfData, client: Quot
   table(
     doc,
     [
-      { header: 'Concepto', width: 46 },
+      { header: 'Concepto', width: 54 },
       { header: 'Cant.', width: 8, align: 'right' },
       { header: 'Precio', width: 12, align: 'right' },
       { header: 'Dto.', width: 8, align: 'right' },
-      { header: 'IVA', width: 8, align: 'right' },
       { header: 'Importe', width: 14, align: 'right' },
     ],
     lines.map((l) => [
@@ -101,7 +87,6 @@ export async function renderQuotePdf(ctx: Ctx, quote: QuotePdfData, client: Quot
       qty(l.quantity),
       formatEUR(l.unitPrice),
       l.discountPct ? pct(l.discountPct) : '',
-      pct(l.taxRate),
       formatEUR(l.lineBase),
     ]),
   );
@@ -110,8 +95,6 @@ export async function renderQuotePdf(ctx: Ctx, quote: QuotePdfData, client: Quot
   totalsBlock(doc, [
     ['Subtotal', formatEUR(totals.subtotal)],
     ...(totals.discountTotal ? ([['Descuentos', `-${formatEUR(totals.discountTotal)}`]] as [string, string][]) : []),
-    ['Base imponible', formatEUR(totals.taxBase)],
-    ...totals.breakdown.map((b) => [`IVA ${pct(b.rate)} s/ ${formatEUR(b.base)}`, formatEUR(b.tax)] as [string, string]),
     ['TOTAL', formatEUR(totals.total), true],
   ]);
 

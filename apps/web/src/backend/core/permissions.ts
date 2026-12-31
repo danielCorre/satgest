@@ -7,7 +7,6 @@ export const PERMISSIONS = [
   'clients.create',
   'clients.update',
   'clients.delete',
-  'clients.portal',
   'devices.view',
   'devices.create',
   'devices.update',
@@ -22,7 +21,6 @@ export const PERMISSIONS = [
   'tickets.qc',
   'tickets.accessCode.view',
   'tickets.accessCode.manage',
-  'intake.manage',
   'tech.work',
   'quotes.view',
   'quotes.create',
@@ -35,7 +33,6 @@ export const PERMISSIONS = [
   'settings.manage',
   'audit.view',
   'backups.manage',
-  'portal.access',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -45,7 +42,6 @@ const RECEPCION: Permission[] = [
   'clients.view',
   'clients.create',
   'clients.update',
-  'clients.portal',
   'devices.view',
   'devices.create',
   'devices.update',
@@ -56,7 +52,6 @@ const RECEPCION: Permission[] = [
   'tickets.deliver',
   'tickets.cancel',
   'tickets.accessCode.manage',
-  'intake.manage',
   'quotes.view',
   'quotes.create',
   'quotes.send',
@@ -71,7 +66,6 @@ const TECNICO: Permission[] = [
   'devices.update',
   'tickets.view',
   'tickets.accessCode.view',
-  'intake.manage',
   'tech.work',
   'quotes.view',
   'quotes.create',
@@ -97,11 +91,10 @@ const RESPONSABLE_TECNICO: Permission[] = [
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  ADMIN: PERMISSIONS.filter((p) => p !== 'portal.access'),
+  ADMIN: [...PERMISSIONS],
   RECEPCION,
   TECNICO,
   RESPONSABLE_TECNICO,
-  CLIENTE: ['portal.access'],
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -109,7 +102,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   RECEPCION: 'Recepción',
   TECNICO: 'Técnico',
   RESPONSABLE_TECNICO: 'Responsable técnico',
-  CLIENTE: 'Cliente',
 };
 
 export const STAFF_ROLES: Role[] = ['ADMIN', 'RECEPCION', 'TECNICO', 'RESPONSABLE_TECNICO'];

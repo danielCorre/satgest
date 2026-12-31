@@ -126,7 +126,6 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
   const openDoc = useOpenDocument();
   const settings = useSettings();
   const [name, setName] = useState(ticket.client.name);
-  const [doc, setDoc] = useState('');
   const [notes, setNotes] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
   const [createWarranty, setCreateWarranty] = useState(true);
@@ -138,7 +137,6 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
     () =>
       api.post<{ ticket: unknown }>(`/tickets/${ticket.id}/deliver`, {
         deliveredToName: name,
-        deliveredToDocument: doc || null,
         deliveryNotes: notes || null,
         signature,
         createWarranty,
@@ -190,7 +188,6 @@ export function DeliverModal({ ticket, open, onClose }: { ticket: TicketDetail; 
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Recoge" required value={name} onChange={(e) => setName(e.target.value)} error={m.fieldErrors.deliveredToName} />
-          <Input label="DNI de quien recoge" value={doc} onChange={(e) => setDoc(e.target.value)} />
           <Textarea wrapperClassName="sm:col-span-2" label="Observaciones de la entrega" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
           {ticket.accessoriesReceived && (
             <Alert tone="blue" className="sm:col-span-2">
@@ -310,7 +307,7 @@ export function EditTicketModal({ ticket, open, onClose }: { ticket: TicketDetai
         {full && (branches.data?.length ?? 0) > 1 && <Select label="Sucursal" options={toOptions(branches.data)} {...b('branchId')} />}
         {full && (depts.data?.length ?? 0) > 0 && <Select label="Departamento" placeholder="—" options={toOptions(depts.data)} {...b('departmentId')} />}
         <Textarea wrapperClassName="sm:col-span-2" label="Notas internas" rows={2} {...b('internalNotes')} />
-        <Textarea wrapperClassName="sm:col-span-2" label="Observaciones visibles para el cliente" rows={2} {...b('publicNotes')} />
+        <Textarea wrapperClassName="sm:col-span-2" label="Observaciones para el cliente (resguardo y avisos)" rows={2} {...b('publicNotes')} />
         {full && <Checkbox className="sm:col-span-2" label="El cliente solicita copia de seguridad de datos" checked={v.dataBackupRequested} onChange={(e) => f.set('dataBackupRequested', e.target.checked)} />}
       </div>
     </Modal>

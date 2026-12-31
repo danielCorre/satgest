@@ -5,7 +5,7 @@ import { ProtectedImage } from './ProtectedImage';
 import { fmtDateTime } from '@/lib/format';
 import { ATTACHMENT_KIND } from '@/lib/labels';
 import { useConfirm } from './feedback';
-import { Badge, Button, Checkbox, EmptyState, Input, Modal, Select } from './ui';
+import { Badge, Button, EmptyState, Input, Modal, Select } from './ui';
 
 export interface Attachment {
   id: string;
@@ -39,7 +39,6 @@ export function AttachmentGallery({
   const [files, setFiles] = useState<File[]>([]);
   const [kind, setKind] = useState(kinds?.[0]?.value ?? '');
   const [caption, setCaption] = useState('');
-  const [isPublic, setIsPublic] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<Attachment | null>(null);
@@ -53,7 +52,6 @@ export function AttachmentGallery({
       const fields: Record<string, string> = {};
       if (kinds) fields.kind = kind;
       if (caption) fields.caption = caption;
-      if (kinds) fields.isPublic = String(isPublic);
       await api.upload(uploadPath, files, fields);
       setOpen(false);
       setFiles([]);
@@ -97,7 +95,6 @@ export function AttachmentGallery({
               <figcaption className="space-y-1 p-2 text-xs">
                 <div className="flex flex-wrap items-center gap-1">
                   <Badge tone={a.kind.startsWith('FIRMA') ? 'violet' : 'gray'}>{ATTACHMENT_KIND[a.kind] ?? a.kind}</Badge>
-                  {a.isPublic && <Badge tone="blue">Visible cliente</Badge>}
                 </div>
                 <p className="truncate text-slate-600" title={a.caption ?? a.filename}>
                   {a.caption ?? a.filename}
@@ -108,16 +105,6 @@ export function AttachmentGallery({
                 </p>
                 {canManage && !a.kind.startsWith('FIRMA') && (
                   <div className="flex gap-1 pt-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={async () => {
-                        await api.patch(`/files/${a.id}`, { isPublic: !a.isPublic });
-                        onChanged();
-                      }}
-                    >
-                      {a.isPublic ? 'Ocultar al cliente' : 'Mostrar al cliente'}
-                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -172,7 +159,6 @@ export function AttachmentGallery({
             <p className="mt-1 text-xs text-slate-500">Hasta 10 archivos de 15 MB. Las fotos se optimizan y se eliminan sus metadatos (GPS, etc.).</p>
           </div>
           <Input label="Descripción (opcional)" value={caption} onChange={(e) => setCaption(e.target.value)} />
-          {kinds && <Checkbox label="Visible para el cliente en su portal" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />}
         </div>
       </Modal>
 

@@ -16,7 +16,7 @@ import { CLOSED_STATUSES, docToTicket, saveTicket, ticketIndex, type Attachment 
 export interface DeviceDoc {
   id: string;
   clientId: string;
-  client: { id: string; name: string; code: string; phone: string | null; email: string | null };
+  client: { id: string; name: string; code: string };
   categoryId: string;
   category: { id: string; name: string };
   brand: string;
@@ -65,17 +65,6 @@ export function saveDevice(w: Writer, ctx: Ctx, d: DeviceDoc) {
   const { id: _id, ...data } = d;
   w.set(ref(ctx, 'devices', d.id), data);
   deviceIndex(ctx).put(w, shardOf(d.id, DEVICE_SHARDS), d.id, summarize(d));
-  // Lo que ve el cliente de su equipo en el portal (sin notas internas).
-  w.set(ref(ctx, 'portalDevices', d.id), {
-    clientId: d.clientId,
-    category: d.category.name,
-    brand: d.brand,
-    model: d.model,
-    serialNumber: d.serialNumber,
-    inventoryNumber: d.inventoryNumber,
-    purchaseDate: d.purchaseDate,
-    createdAt: d.createdAt,
-  });
 }
 
 export async function getDevice(ctx: Ctx, id: string): Promise<DeviceDoc> {
@@ -109,14 +98,14 @@ export async function categoryRef(ctx: Ctx, categoryId: string) {
 export function buildDevice(
   ctx: Ctx,
   data: z.infer<typeof deviceSchema>,
-  client: { id: string; name: string; code: string; phone: string | null; email: string | null },
+  client: { id: string; name: string; code: string },
   category: { id: string; name: string },
 ): DeviceDoc {
   const now = nowIso();
   return {
     id: doc(collection(ctx.db, 'devices')).id,
     clientId: client.id,
-    client: { id: client.id, name: client.name, code: client.code, phone: client.phone, email: client.email },
+    client: { id: client.id, name: client.name, code: client.code },
     categoryId: category.id,
     category,
     brand: data.brand,
@@ -244,7 +233,7 @@ export function registerDevices(r: Router) {
         (d as unknown as Record<string, unknown>)[k] = v instanceof Date ? v.toISOString() : v;
       }
       if (category) d.category = category;
-      if (newClient) d.client = { id: newClient.id, name: newClient.name, code: newClient.code, phone: newClient.phone, email: newClient.email };
+      if (newClient) d.client = { id: newClient.id, name: newClient.name, code: newClient.code };
       saveDevice(t, ctx, d);
       return d;
     });
@@ -271,7 +260,6 @@ export function registerDevices(r: Router) {
     for (const a of device.attachments) await deleteFile(ctx, a.id).catch(() => undefined);
     await batched(ctx, (w) => {
       w.delete(ref(ctx, 'devices', device.id));
-      w.delete(ref(ctx, 'portalDevices', device.id));
       deviceIndex(ctx).put(w, shardOf(device.id, DEVICE_SHARDS), device.id, null);
     });
     await audit(ctx, { action: 'ELIMINAR', entity: 'Device', entityId: device.id });

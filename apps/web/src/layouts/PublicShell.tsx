@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Wrench } from 'lucide-react';
 import { useCompany } from '@/lib/queries';
 
-/** Marco de las páginas públicas (acceso, seguimiento, activación). */
+/** Marco de las páginas sin sesión (acceso, instalación, activación). */
 export function PublicShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const company = useCompany();
   const c = company.data;
@@ -18,7 +18,7 @@ export function PublicShell({ children, wide = false }: { children: ReactNode; w
               <Wrench className="size-5" />
             </div>
           )}
-          <Link to="/seguimiento" className="font-semibold text-white">
+          <Link to="/login" className="font-semibold text-white">
             {c?.name ?? 'Servicio técnico'}
           </Link>
         </div>

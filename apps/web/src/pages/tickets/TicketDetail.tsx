@@ -4,7 +4,7 @@ import { Check, Clock, FileText, Pencil, Printer, ShieldCheck, Tag, Truck, UserC
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { AttachmentGallery } from '@/components/Attachments';
-import { Alert, Badge, Button, Card, Checkbox, DataTable, DefinitionList, EmptyState, ErrorState, Loading, PageHeader, Tabs, Textarea } from '@/components/ui';
+import { Alert, Badge, Button, Card, DataTable, DefinitionList, EmptyState, ErrorState, Loading, PageHeader, Tabs, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth, useUser } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMoney } from '@/lib/format';
@@ -24,7 +24,7 @@ import { AccessCodePanel, AssignModal, DeliverModal, EditTicketModal, QcModal, S
 import { TicketWork, useCanWork } from './TicketWork';
 import type { TicketDetail, Transition } from './types';
 
-type Tab = 'resumen' | 'trabajo' | 'economico' | 'archivos' | 'mensajes' | 'historial';
+type Tab = 'resumen' | 'trabajo' | 'economico' | 'archivos' | 'historial';
 
 export function TicketDetailPage() {
   const { id = '' } = useParams();
@@ -82,7 +82,6 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
             </Badge>
             <Badge tone={PRIORITY_TONE[t.priority]}>Prioridad {PRIORITY[t.priority].toLowerCase()}</Badge>
             {t.isWarranty && <Badge tone="teal">Garantía</Badge>}
-            {t.intakeLink && <Badge tone="violet">Formulario web</Badge>}
             {t.overdue && (
               <Badge tone="red">
                 <Clock className="size-3" /> Retrasado
@@ -111,7 +110,6 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
       {justCreated && (
         <Alert tone="green" className="mb-4" title={`Reparación ${t.number} registrada`}>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span>Código de consulta para el cliente: <b className="font-mono tracking-wider">{t.trackingCode}</b></span>
             <Button size="sm" variant="primary" icon={<Printer className="size-4" />} onClick={() => openDoc(`/tickets/${t.id}/receipt.pdf`)}>
               Imprimir resguardo
             </Button>
@@ -165,7 +163,6 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
           { value: 'trabajo', label: 'Trabajo técnico', count: t.tests.length + t.materials.length },
           { value: 'economico', label: 'Presupuestos', count: t.quotes.length, hidden: !can('quotes.view') },
           { value: 'archivos', label: 'Fotos y documentos', count: t.attachments.length },
-          { value: 'mensajes', label: 'Mensajes con el cliente', count: t.unreadClientMessages },
           { value: 'historial', label: 'Historial' },
         ]}
       />
@@ -190,7 +187,6 @@ function TicketView({ t, tab, setTab, justCreated, refetch }: { t: TicketDetail;
           />
         </Card>
       )}
-      {tab === 'mensajes' && <Messages t={t} />}
       {tab === 'historial' && <History t={t} />}
 
       <StatusModal ticket={t} transition={transition} onClose={() => setTransition(null)} />
@@ -252,7 +248,6 @@ function Summary({ t }: { t: TicketDetail }) {
               ['Accesorios entregados', t.accessoriesReceived],
               ['Estado de conservación', t.conservationState],
               ['Copia de seguridad de datos', t.dataBackupRequested ? 'Solicitada' : 'No solicitada'],
-              ['Origen', t.intakeLink ? `Formulario web «${t.intakeLink.name}»` : 'Alta en recepción'],
               ['Garantía', t.warrantyClaim ? <Link key="w" className="link" to={`/tickets/${t.warrantyClaim.ticket.id}`}>Reclamación sobre {t.warrantyClaim.ticket.number}</Link> : null],
             ]}
           />
@@ -287,7 +282,7 @@ function Summary({ t }: { t: TicketDetail }) {
               items={[
                 ['Fecha', fmtDateTime(t.deliveredAt)],
                 ['Entregado por', t.deliveredBy?.name],
-                ['Recogido por', `${t.deliveredToName ?? ''}${t.deliveredToDocument ? ` (${t.deliveredToDocument})` : ''}`],
+                ['Recogido por', t.deliveredToName],
                 ['Observaciones', t.deliveryNotes],
               ]}
             />
@@ -299,16 +294,9 @@ function Summary({ t }: { t: TicketDetail }) {
           <Link to={`/clientes/${t.client.id}`} className="font-medium link">
             {t.client.name}
           </Link>
-          <p className="text-xs text-slate-500">{t.client.code}{t.client.taxId && ` · ${t.client.taxId}`}</p>
-          {t.client.phone && (
-            <p className="mt-2">
-              <a className="link" href={`tel:${t.client.phone}`}>{t.client.phone}</a>
-            </p>
-          )}
+          <p className="text-xs text-slate-500">{t.client.code}</p>
+          {t.client.center && <p className="mt-2 text-sm">{t.client.center}</p>}
           {t.client.email && <p className="truncate text-sm">{t.client.email}</p>}
-          <p className="mt-2 text-xs text-slate-500">
-            Código de consulta: <span className="font-mono font-semibold tracking-wider text-slate-700">{t.trackingCode}</span>
-          </p>
         </Card>
         <Card title="Equipo">
           <Link to={`/equipos/${t.device.id}`} className="font-medium link">
@@ -382,7 +370,7 @@ function Economic({ t }: { t: TicketDetail }) {
             rows={t.quotes}
             rowKey={(r) => r.id}
             onRowClick={(r) => navigate(`/presupuestos/${r.id}`)}
-            empty={<EmptyState title="Sin presupuestos" description="Al crear el presupuesto se incluyen la mano de obra registrada y los materiales utilizados; puede ajustarlo antes de enviarlo." />}
+            empty={<EmptyState title="Sin presupuestos" description="Al crear el presupuesto se incluyen los materiales utilizados; puede añadir conceptos y ajustarlo antes de enviarlo." />}
             columns={[
               { header: 'Nº', cell: (r) => <span className="font-medium">{r.number}</span> },
               { header: 'Fecha', cell: (r) => fmtDate(r.issueDate) },
@@ -396,68 +384,11 @@ function Economic({ t }: { t: TicketDetail }) {
   );
 }
 
-function Messages({ t }: { t: TicketDetail }) {
-  const { can } = useAuth();
-  const canWork = useCanWork(t);
-  const [body, setBody] = useState('');
-  const [notify, setNotify] = useState(true);
-  const send = useAction(() => api.post(`/tickets/${t.id}/messages`, { body, notify }), {
-    success: notify ? 'Mensaje enviado y notificado al cliente' : 'Mensaje registrado',
-    invalidate: [['ticket', t.id], ['communications']],
-    onSuccess: () => setBody(''),
-  });
-  const markRead = useAction(() => api.post(`/tickets/${t.id}/messages/read`), { invalidate: [['ticket', t.id]] });
-  const canSend = (can('tickets.update') || canWork) && !t.client.anonymizedAt;
-  return (
-    <Card
-      title="Conversación con el cliente"
-      actions={
-        t.unreadClientMessages > 0 && (
-          <Button size="sm" onClick={() => markRead.mutate()}>
-            Marcar como leídos
-          </Button>
-        )
-      }
-    >
-      <p className="mb-3 text-xs text-slate-500">El cliente ve estos mensajes en su portal o en la consulta pública, y puede responder desde allí.</p>
-      {t.messages.length ? (
-        <ul className="mb-4 space-y-2">
-          {t.messages.map((m) => (
-            <li key={m.id} className={clsx('flex', m.fromClient ? 'justify-start' : 'justify-end')}>
-              <div className={clsx('max-w-[80%] rounded-lg px-3 py-2 text-sm', m.fromClient ? 'bg-slate-100' : 'bg-action-600 text-white')}>
-                <p className="whitespace-pre-line">{m.body}</p>
-                <p className={clsx('mt-1 text-[11px]', m.fromClient ? 'text-slate-500' : 'text-action-100')}>
-                  {m.fromClient ? 'Cliente' : m.author?.name} · {fmtDateTime(m.createdAt)}
-                  {m.fromClient && !m.readAt && <b className="ml-1 text-amber-700">· nuevo</b>}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState title="Sin mensajes" />
-      )}
-      {canSend && (
-        <div className="space-y-2 border-t border-slate-100 pt-3">
-          <Textarea rows={3} placeholder="Escriba un mensaje para el cliente…" value={body} onChange={(e) => setBody(e.target.value)} />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Checkbox label="Avisar al cliente por su canal preferido (correo / WhatsApp)" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-            <Button variant="primary" disabled={!body.trim()} loading={send.isPending} onClick={() => send.mutate()}>
-              Enviar
-            </Button>
-          </div>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 function History({ t }: { t: TicketDetail }) {
   const { can } = useAuth();
   const canWork = useCanWork(t);
   const [note, setNote] = useState('');
-  const [isPublic, setIsPublic] = useState(false);
-  const add = useAction(() => api.post(`/tickets/${t.id}/notes`, { content: note, isPublic }), {
+  const add = useAction(() => api.post(`/tickets/${t.id}/notes`, { content: note }), {
     success: 'Nota añadida',
     invalidate: [['ticket', t.id]],
     onSuccess: () => setNote(''),
@@ -482,8 +413,7 @@ function History({ t }: { t: TicketDetail }) {
         {(can('tickets.update') || canWork) && (
           <div className="mb-4 space-y-2 rounded-md bg-slate-50 p-3">
             <Textarea rows={2} placeholder="Añadir una nota al historial…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <div className="flex items-center justify-between">
-              <Checkbox label="Visible para el cliente" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+            <div className="flex items-center justify-end">
               <Button size="sm" variant="primary" disabled={!note.trim()} loading={add.isPending} onClick={() => add.mutate()}>
                 Añadir nota
               </Button>
@@ -497,7 +427,6 @@ function History({ t }: { t: TicketDetail }) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge>{ACTIVITY[a.type] ?? a.type}</Badge>
-                  {a.isPublic && <Badge tone="blue">Visible cliente</Badge>}
                   <span className="text-xs text-slate-500">{a.user?.name ?? 'Sistema'}</span>
                 </div>
                 <p className="mt-1 text-sm whitespace-pre-line text-slate-700">{a.content}</p>

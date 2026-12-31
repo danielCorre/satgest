@@ -5,7 +5,6 @@
  * Cada «sesión» es una instancia independiente del backend, como si fueran navegadores
  * distintos: administración, recepción, dos técnicos, un cliente del portal y visitantes.
  */
-import { confirmPasswordReset } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { execFile } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -115,7 +114,7 @@ afterAll(async () => {
 });
 
 async function repair(extra: Record<string, unknown> = {}, by: Backend = recepcion) {
-  const client = await post(by, '/clients', { name: `Cliente ${unique()}`, email: `c.${unique()}@example.com`, phone: '600000000', address: 'C/ Prueba 1', city: 'Madrid', privacyAccepted: true });
+  const client = await post(by, '/clients', { name: `Cliente ${unique()}`, email: `c.${unique()}@example.com`, center: 'Centro de pruebas' });
   const device = await post(by, '/devices', { clientId: client.id, categoryId, brand: 'Lenovo', model: 'T14', serialNumber: `SN${unique()}` });
   const ticket = await post(by, '/tickets', { clientId: client.id, deviceId: device.id, problemDescription: 'No enciende', ...extra });
   return { client, device, ticket };
@@ -183,7 +182,7 @@ describe('tickets, técnicos y códigos de acceso', () => {
     // Tampoco escribiendo directamente en Firestore.
     await expect(updateDoc(doc(tech1.ctx.db, 'tickets', ticket.id), { status: 'PENDIENTE_RECOGIDA' })).rejects.toMatchObject({ code: 'permission-denied' });
     await post(admin, `/tickets/${ticket.id}/qc`, { approved: true, notes: 'Verificado' });
-    const d = await post(recepcion, `/tickets/${ticket.id}/deliver`, { deliveredToName: 'Titular', deliveredToDocument: '12345678Z', signature: PNG });
+    const d = await post(recepcion, `/tickets/${ticket.id}/deliver`, { deliveredToName: 'Titular', signature: PNG });
     expect(d.ticket.status).toBe('ENTREGADO');
     const t = await get(recepcion, `/tickets/${ticket.id}`);
     expect(t.warranty?.status).toBe('ACTIVA');
@@ -219,67 +218,109 @@ describe('tickets, técnicos y códigos de acceso', () => {
   });
 });
 
-describe('consulta pública, mensajes y presupuestos', () => {
-  it('muestra el estado sin datos internos y rechaza códigos erróneos', async () => {
-    const { ticket } = await repair({ internalNotes: 'NOTA-INTERNA-SECRETA', accessCode: '9999', accessCodeType: 'PIN' });
-    await fails(post(visitor, '/public/track', { number: ticket.number, code: 'ZZZZZZZZ' }), 404);
-    const view = await post(visitor, '/public/track', { number: ticket.number, code: ticket.trackingCode });
-    expect(view.number).toBe(ticket.number);
-    const text = JSON.stringify(view);
-    expect(text).not.toContain('NOTA-INTERNA-SECRETA');
-    expect(text).not.toContain('9999');
-    // Sin sesión no se puede leer nada privado.
-    await expect(getDoc(doc(visitor.ctx.db, 'clients', ticket.clientId))).rejects.toMatchObject({ code: 'permission-denied' });
+describe('solo personal de la fundación', () => {
+  it('sin sesión no se accede a nada salvo el nombre de la entidad', async () => {
+    const { client, ticket } = await repair({ internalNotes: 'NOTA-INTERNA-SECRETA' });
+    const pub = await get(visitor, '/public/company');
+    expect(pub.installed).toBe(true);
+    expect(JSON.stringify(pub)).not.toContain('NOTA-INTERNA-SECRETA');
+    expect(pub.categories).toBeUndefined();
+    // Ya no existen la consulta pública, el portal ni los formularios de entrada.
+    await fails(post(visitor, '/public/track', { number: ticket.number, code: 'ABCDEFGH' }), 404);
+    await fails(get(visitor, '/portal/tickets'), 404);
+    await fails(get(visitor, '/public/intake/cualquiera'), 404);
+    await fails(get(visitor, '/tickets'), 401);
+    // Tampoco escribiendo directamente en Firestore.
+    for (const col of ['submissions', 'inbox', 'tracking', 'intakeForms', 'portalClients']) {
+      await expect(setDoc(doc(visitor.ctx.db, col, `x${unique()}xxxxxxxxxxxxxxxxxxxx`), { status: 'PENDIENTE' })).rejects.toMatchObject({ code: 'permission-denied' });
+    }
+    await expect(getDoc(doc(visitor.ctx.db, 'clients', client.id))).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(getDoc(doc(visitor.ctx.db, 'tickets', ticket.id))).rejects.toMatchObject({ code: 'permission-denied' });
+    // Ni siquiera el personal puede usar las colecciones retiradas.
+    await expect(setDoc(doc(recepcion.ctx.db, 'tracking', `x${unique()}`), { ticketId: ticket.id })).rejects.toMatchObject({ code: 'permission-denied' });
   });
 
-  it('el mensaje del cliente llega al ticket y avisa al personal', async () => {
-    const { ticket } = await repair();
-    const creds = { number: ticket.number, code: ticket.trackingCode };
-    await post(visitor, '/public/track/messages', { ...creds, body: '¿Cuándo estará listo?' });
-    const t = await until(async () => {
-      const t = await get(recepcion, `/tickets/${ticket.id}`);
-      return t.unreadClientMessages >= 1 && t.activities.some((a: Any) => a.type === 'MENSAJE') && t;
-    });
-    expect(t.messages.some((m: Any) => m.fromClient && m.body === '¿Cuándo estará listo?')).toBe(true);
-    const n = await until(async () => (await get(recepcion, '/notifications')).items.find((x: Any) => `${x.title} ${x.body ?? ''}`.includes(ticket.number)));
-    expect(n).toBeTruthy();
-    await post(recepcion, `/tickets/${ticket.id}/messages`, { body: 'Mañana por la tarde' });
-    const view = await post(visitor, '/public/track', creds);
-    expect(view.messages.map((m: Any) => m.body)).toEqual(['¿Cuándo estará listo?', 'Mañana por la tarde']);
+  it('no se pueden crear cuentas de cliente', async () => {
+    await fails(post(admin, '/users', { email: `cli.${unique()}@example.com`, name: 'Cliente', role: 'CLIENTE', password: PASSWORD }), 400);
   });
 
-  it('aceptar el presupuesto desde la consulta pública actualiza la reparación', async () => {
+  it('la ficha del cliente solo guarda nombre, correo, centro y observaciones', async () => {
+    const center = `Centro ${unique()}`;
+    const c = await post(recepcion, '/clients', { name: 'Ana Pérez', email: 'ana.perez@example.com', center, notes: 'Planta 2', phone: '600000000', taxId: '12345678Z', address: 'C/ Falsa 1' });
+    const raw = (await getDoc(doc(admin.ctx.db, 'clients', c.id))).data()!;
+    expect(Object.keys(raw).sort()).toEqual(['anonymizedAt', 'active', 'branchId', 'center', 'code', 'createdAt', 'email', 'name', 'notes', 'updatedAt'].sort());
+    expect(await get(recepcion, '/clients/centers')).toContain(center);
+    expect((await get(recepcion, `/clients?center=${encodeURIComponent(center)}`)).items.map((x: Any) => x.id)).toEqual([c.id]);
+    expect((await get(recepcion, `/search?q=${encodeURIComponent(center)}`)).clients.map((x: Any) => x.id)).toContain(c.id);
+    // Una ficha con datos de versiones anteriores los pierde al editarla.
+    await updateDoc(doc(admin.ctx.db, 'clients', c.id), { phone: '600000000', taxId: '12345678Z' });
+    await patch(recepcion, `/clients/${c.id}`, { notes: 'Planta 3' });
+    const edited = (await getDoc(doc(admin.ctx.db, 'clients', c.id))).data()!;
+    expect(edited.phone).toBeUndefined();
+    expect(edited.taxId).toBeUndefined();
+    expect(edited.notes).toBe('Planta 3');
+  });
+});
+
+describe('protección de datos', () => {
+  it('anonimizar borra el nombre del cliente también en sus equipos y presupuestos', async () => {
+    const name = `Persona ${unique()}`;
+    const c = await post(admin, '/clients', { name, email: `p.${unique()}@example.com`, center: 'Residencia' });
+    const d = await post(admin, '/devices', { clientId: c.id, categoryId, brand: 'HP', model: 'ProBook', serialNumber: `SN${unique()}` });
+    const q = await post(admin, '/quotes', { clientId: c.id, lines: [{ type: 'SERVICIO', description: 'Revisión', quantity: 1, unitPrice: 15 }] });
+    await post(admin, `/clients/${c.id}/anonymize`, { confirm: true });
+    const after = await get(admin, `/clients/${c.id}`);
+    expect(after.email).toBeNull();
+    expect(after.center).toBeNull();
+    expect(JSON.stringify(await get(admin, `/devices/${d.id}`))).not.toContain(name);
+    expect(JSON.stringify(await get(admin, `/quotes/${q.id}`))).not.toContain(name);
+    expect(JSON.stringify(await get(admin, '/devices?pageSize=200'))).not.toContain(name);
+    expect(JSON.stringify(await get(admin, '/quotes?pageSize=200'))).not.toContain(name);
+  });
+});
+
+describe('presupuestos', () => {
+  it('se calculan sin impuestos y la respuesta del cliente la registra el personal', async () => {
     const { client, ticket } = await repair();
-    const line = { type: 'SERVICIO', description: 'Cambio de pantalla', quantity: 1, unitPrice: 120, taxRate: 21 };
-    const q = await post(tech1, '/quotes', { clientId: client.id, ticketId: ticket.id, lines: [line] });
+    const lines = [
+      { type: 'SERVICIO', description: 'Cambio de pantalla', quantity: 1, unitPrice: 120 },
+      { type: 'REPUESTO', description: 'Tornillos', quantity: 4, unitPrice: 0.5, discountPct: 50 },
+    ];
+    const q = await post(tech1, '/quotes', { clientId: client.id, ticketId: ticket.id, lines });
+    expect(q.total).toBe(121);
+    expect(q.taxTotal).toBeUndefined();
+    expect(q.lines[0].taxRate).toBeUndefined();
     await fails(post(tech1, `/quotes/${q.id}/send`, {}), 403);
     await expect(updateDoc(doc(tech1.ctx.db, 'quotes', q.id), { status: 'ENVIADO' })).rejects.toMatchObject({ code: 'permission-denied' });
-    await post(recepcion, `/quotes/${q.id}/send`, { sendEmail: false });
+    await post(recepcion, `/quotes/${q.id}/send`, { sendEmail: true });
     expect((await get(recepcion, `/tickets/${ticket.id}`)).status).toBe('PRESUPUESTO_ENVIADO');
-    const creds = { number: ticket.number, code: ticket.trackingCode };
-    await fails(post(visitor, `/public/track/quotes/${q.id}/decision`, { ...creds, decision: 'APROBADO', name: 'Titular', accept: false }), 400);
-    const pdf = await visitor.request('GET', `/public/track/quotes/${q.id}/pdf?number=${creds.number}&code=${creds.code}`);
+    const pdf = await recepcion.request('GET', `/quotes/${q.id}/pdf`);
     expect(pdf).toBeInstanceOf(FileResult);
-    await post(visitor, `/public/track/quotes/${q.id}/decision`, { ...creds, decision: 'APROBADO', name: 'Titular', accept: true });
-    // Una segunda respuesta se rechaza (también si se escribe directamente).
-    await fails(post(visitor, `/public/track/quotes/${q.id}/decision`, { ...creds, decision: 'RECHAZADO', name: 'Otro', accept: false }), 409);
-    const done = await until(async () => {
-      const d = await get(recepcion, `/quotes/${q.id}`);
-      return d.status === 'APROBADO' && d;
-    });
+    await fails(post(tech1, `/quotes/${q.id}/decision`, { decision: 'APROBADO', channel: 'EMAIL', name: 'Titular' }), 403);
+    const done = await post(recepcion, `/quotes/${q.id}/decision`, { decision: 'APROBADO', channel: 'EMAIL', name: 'Titular' });
+    expect(done.status).toBe('APROBADO');
     expect(done.decisionName).toBe('Titular');
     expect(done.events.map((e: Any) => e.type)).toEqual(expect.arrayContaining(['ENVIADO', 'APROBADO']));
     expect((await get(recepcion, `/tickets/${ticket.id}`)).status).toBe('PRESUPUESTO_APROBADO');
-    // Ya respondido: no admite más respuestas.
-    await expect(
-      setDoc(doc(visitor.ctx.db, 'inbox', `decision_${q.id}`), { type: 'DECISION', quoteId: q.id, trackingId: `${creds.number}_${creds.code}`, clientId: null, uid: null, decision: 'RECHAZADO', name: 'X', comment: null, channel: 'ENLACE_PUBLICO', userAgent: null, createdAt: 'x' }),
-    ).rejects.toMatchObject({ code: 'permission-denied' });
+    await fails(post(recepcion, `/quotes/${q.id}/decision`, { decision: 'RECHAZADO', channel: 'EMAIL', name: 'Otro' }), 409);
+    // El aviso al cliente queda preparado por correo, sin otros canales.
+    const msgs = await get(recepcion, `/communications/messages?ticketId=${ticket.id}`);
+    expect(msgs.items.length).toBeGreaterThan(0);
+    expect(msgs.items.every((m: Any) => m.channel === 'EMAIL' && m.recipient === client.email)).toBe(true);
+  });
+
+  it('desde la reparación propone los materiales usados, sin mano de obra', async () => {
+    const { client, ticket } = await repair();
+    await post(tech1, `/tickets/${ticket.id}/accept`);
+    await post(tech1, `/tickets/${ticket.id}/materials`, { description: 'Pasta térmica', quantity: 1, unitPrice: 6 });
+    const q = await post(recepcion, '/quotes', { clientId: client.id, ticketId: ticket.id, fromTicket: true, lines: [] });
+    expect(q.lines.map((l: Any) => [l.type, l.description])).toEqual([['REPUESTO', 'Pasta térmica']]);
+    expect(q.total).toBe(6);
   });
 
   it('caduca automáticamente los presupuestos vencidos', async () => {
     const { client, ticket } = await repair();
-    const q = await post(recepcion, '/quotes', { clientId: client.id, ticketId: ticket.id, lines: [{ type: 'SERVICIO', description: 'X', quantity: 1, unitPrice: 10, taxRate: 21 }] });
+    const q = await post(recepcion, '/quotes', { clientId: client.id, ticketId: ticket.id, lines: [{ type: 'SERVICIO', description: 'X', quantity: 1, unitPrice: 10 }] });
     await post(recepcion, `/quotes/${q.id}/send`, { sendEmail: false });
     await updateDoc(doc(admin.ctx.db, 'quotes', q.id), { validUntil: new Date(Date.now() - 3 * 86_400_000).toISOString() });
     const qi = (await getDoc(doc(admin.ctx.db, 'quoteIndex', q.indexKey ?? new Date().toISOString().slice(0, 7)))).data()!;
@@ -287,74 +328,6 @@ describe('consulta pública, mensajes y presupuestos', () => {
     expect(qi).toBeTruthy();
     await post(admin, '/maintenance/run');
     expect((await get(recepcion, `/quotes/${q.id}`)).status).toBe('CADUCADO');
-  });
-});
-
-describe('formulario web de entrada', () => {
-  it('crea cliente, equipo y ticket desde un enlace y deja de aceptar si se desactiva', async () => {
-    const link = await post(tech1, '/intake-links', { name: 'Mostrador', assignedTechId: tech1Id });
-    const token = link.url.split('/entrada/')[1];
-    const form = await get(visitor, `/public/intake/${token}`);
-    expect(form.categories.length).toBeGreaterThan(0);
-    const sub = await post(visitor, `/public/intake/${token}`, {
-      name: 'Laura Web',
-      phone: '611 222 333',
-      email: 'laura.web@example.com',
-      categoryId: form.categories[0].id,
-      brand: 'HP',
-      problemDescription: 'La pantalla parpadea al encender',
-      acceptPrivacy: true,
-    });
-    expect(sub.status).toBe('PENDIENTE');
-    const done = await until(async () => {
-      const s = await get(visitor, `/public/intake/submission/${sub.code}`);
-      return s.status === 'PROCESADA' && s;
-    });
-    expect(done.number).toMatch(/^SAT-/);
-    const view = await post(visitor, '/public/track', { number: done.number, code: done.trackingCode });
-    expect(view.problemDescription).toContain('parpadea');
-    // Sus datos personales ya no están en la solicitud.
-    const raw = (await getDoc(doc(visitor.ctx.db, 'submissions', sub.code))).data()!;
-    expect(raw.phone).toBeUndefined();
-    // Asignado al técnico del enlace.
-    const t = (await get(tech1, '/tickets?techId=me')).items.find((x: Any) => x.number === done.number);
-    expect(t).toBeTruthy();
-
-    await patch(tech1, `/intake-links/${link.id}`, { active: false });
-    await fails(get(visitor, `/public/intake/${token}`), 404);
-    await fails(post(visitor, `/public/intake/${token}`, { name: 'X', phone: '600000000', categoryId: form.categories[0].id, brand: 'X', problemDescription: 'Algo no funciona bien', acceptPrivacy: true }), 404);
-  });
-});
-
-describe('portal del cliente', () => {
-  it('el cliente solo ve lo suyo y puede responder presupuestos', async () => {
-    const mine = await repair();
-    const other = await repair();
-    const email = `portal.${unique()}@example.com`;
-    await post(recepcion, `/clients/${mine.client.id}/portal-users`, { email, name: 'Cliente Portal' });
-    // Elige su contraseña con el enlace del correo (en el emulador se lee el código).
-    const codes = await (await fetch(`http://${AUTH_HOST}/emulator/v1/projects/${PROJECT}/oobCodes`)).json();
-    const oob = (codes.oobCodes as Any[]).reverse().find((c) => c.email === email && c.requestType === 'PASSWORD_RESET');
-    const portal = session();
-    await confirmPasswordReset(portal.ctx.auth, oob.oobCode, 'Cliente12345');
-    await post(portal, '/auth/login', { email, password: 'Cliente12345' });
-
-    const tickets = await get(portal, '/portal/tickets');
-    expect(tickets.map((t: Any) => t.number)).toEqual([mine.ticket.number]);
-    await fails(get(portal, `/portal/tickets/${other.ticket.number}_${other.ticket.trackingCode}`), 404);
-    await expect(getDoc(doc(portal.ctx.db, 'portalClients', other.client.id))).rejects.toMatchObject({ code: 'permission-denied' });
-    await expect(getDoc(doc(portal.ctx.db, 'clients', mine.client.id))).rejects.toMatchObject({ code: 'permission-denied' });
-    await fails(get(portal, '/tickets'), 403);
-
-    const q = await post(recepcion, '/quotes', { clientId: mine.client.id, ticketId: mine.ticket.id, lines: [{ type: 'SERVICIO', description: 'Limpieza', quantity: 1, unitPrice: 40, taxRate: 21 }] });
-    await post(recepcion, `/quotes/${q.id}/send`, { sendEmail: false });
-    const quotes = await get(portal, '/portal/quotes');
-    expect(quotes.map((x: Any) => x.id)).toContain(q.id);
-    await post(portal, `/portal/quotes/${q.id}/decision`, { decision: 'RECHAZADO', name: 'Cliente Portal', accept: false });
-    await until(async () => (await get(recepcion, `/quotes/${q.id}`)).status === 'RECHAZADO');
-
-    await patch(portal, '/portal/preferences', { preferredChannel: 'WHATSAPP', marketingConsent: true });
-    await until(async () => (await get(recepcion, `/clients/${mine.client.id}`)).preferredChannel === 'WHATSAPP');
   });
 });
 

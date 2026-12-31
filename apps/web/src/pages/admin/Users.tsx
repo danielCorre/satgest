@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { KeyRound, LogOut, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { useConfirm } from '@/components/feedback';
-import { Alert, Badge, Button, DataTable, EmptyState, ErrorState, Input, Modal, PageHeader, Pagination, SearchInput, Select, Tabs } from '@/components/ui';
+import { Badge, Button, DataTable, EmptyState, ErrorState, Input, Modal, PageHeader, Pagination, SearchInput, Select } from '@/components/ui';
 import { api, type Paged } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { fmtDateTime } from '@/lib/format';
@@ -27,7 +26,6 @@ interface UserRow {
   createdAt: string;
   branch: { id: string; name: string } | null;
   department: { id: string; name: string } | null;
-  client: { id: string; name: string; code: string } | null;
 }
 
 const STAFF_ROLES: Role[] = ['ADMIN', 'RESPONSABLE_TECNICO', 'TECNICO', 'RECEPCION'];
@@ -41,39 +39,28 @@ const ROLE_HELP: Record<string, string> = {
 export function UsersPage() {
   const { user: me } = useAuth();
   const confirm = useConfirm();
-  const { filters: f, setFilter } = useUrlFilters({ scope: 'staff', q: '', role: '', active: 'true', page: '1' });
+  const { filters: f, setFilter } = useUrlFilters({ q: '', role: '', active: 'true', page: '1' });
   const [editing, setEditing] = useState<UserRow | 'new' | null>(null);
   const [resetting, setResetting] = useState<UserRow | null>(null);
-  const params = { scope: f.scope, q: f.q, role: f.role, active: f.active === 'all' ? '' : f.active, page: f.page, pageSize: 50 };
+  const params = { q: f.q, role: f.role, active: f.active === 'all' ? '' : f.active, page: f.page, pageSize: 50 };
   const list = useQuery({ queryKey: ['users', params], queryFn: () => api.get<Paged<UserRow>>('/users', params) });
   const logoutAll = useAction((id: string) => api.del(`/users/${id}/sessions`), { success: 'Sesiones cerradas: deberá iniciar sesión de nuevo en todos sus dispositivos', invalidate: [['users']] });
   const toggle = useAction(({ id, active }: { id: string; active: boolean }) => api.patch(`/users/${id}`, { active }), { success: 'Usuario actualizado', invalidate: [['users']] });
-  const isStaff = f.scope === 'staff';
 
   return (
     <>
       <PageHeader
         title="Usuarios"
-        subtitle="Cuentas del personal y accesos de clientes al portal"
+        subtitle="Cuentas del personal del servicio técnico"
         actions={
-          isStaff && (
-            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
-              Nuevo usuario
-            </Button>
-          )
+          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
+            Nuevo usuario
+          </Button>
         }
-      />
-      <Tabs
-        value={f.scope}
-        onChange={(v) => setFilter({ scope: v, role: '' })}
-        tabs={[
-          { value: 'staff', label: 'Personal' },
-          { value: 'clients', label: 'Portal de clientes' },
-        ]}
       />
       <div className="card mb-4 grid gap-2 p-3 sm:grid-cols-4">
         <SearchInput className="sm:col-span-2" value={f.q} onChange={(v) => setFilter({ q: v })} placeholder="Nombre o correo…" />
-        {isStaff && <Select value={f.role} onChange={(e) => setFilter({ role: e.target.value })} placeholder="Todos los roles" options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE[r]! }))} />}
+        <Select value={f.role} onChange={(e) => setFilter({ role: e.target.value })} placeholder="Todos los roles" options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE[r]! }))} />
         <Select
           value={f.active}
           onChange={(e) => setFilter({ active: e.target.value })}
@@ -84,11 +71,6 @@ export function UsersPage() {
           ]}
         />
       </div>
-      {!isStaff && (
-        <Alert tone="blue" className="mb-4">
-          Los accesos al portal se crean desde la ficha del cliente (pestaña «Portal»). El cliente recibe un correo con un enlace para elegir su contraseña.
-        </Alert>
-      )}
       <div className="card">
         {list.isError ? (
           <ErrorState error={list.error} retry={list.refetch} />
@@ -97,14 +79,14 @@ export function UsersPage() {
             rows={list.data?.items}
             loading={list.isLoading}
             rowKey={(u) => u.id}
-            onRowClick={isStaff ? (u) => setEditing(u) : undefined}
+            onRowClick={(u) => setEditing(u)}
             empty={<EmptyState title="No hay usuarios" />}
             columns={[
               {
                 header: 'Usuario',
                 cell: (u) => (
                   <span className="flex items-center gap-2">
-                    {isStaff && <span className="size-3 shrink-0 rounded-full" style={{ background: u.color ?? '#cbd5e1' }} />}
+                    <span className="size-3 shrink-0 rounded-full" style={{ background: u.color ?? '#cbd5e1' }} />
                     <span>
                       <span className="font-medium">{u.name}</span>
                       {u.id === me?.id && <span className="ml-1 text-xs text-slate-400">(usted)</span>}
@@ -113,17 +95,15 @@ export function UsersPage() {
                   </span>
                 ),
               },
-              isStaff
-                ? { header: 'Rol', cell: (u) => <Badge tone={u.role === 'ADMIN' ? 'navy' : 'blue'}>{u.roleLabel}</Badge> }
-                : { header: 'Cliente', cell: (u) => (u.client ? <Link className="link" to={`/clientes/${u.client.id}`} onClick={(e) => e.stopPropagation()}>{u.client.name}</Link> : '—') },
-              ...(isStaff ? [{ header: 'Sucursal / dpto.', cell: (u: UserRow) => <span className="text-xs">{[u.branch?.name, u.department?.name].filter(Boolean).join(' · ') || '—'}</span> }] : []),
-              { header: 'Último acceso', cell: (u) => (u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : <span className="text-xs text-slate-400">{u.mustChangePassword && !isStaff ? 'Pendiente de activar' : 'Nunca'}</span>) },
+              { header: 'Rol', cell: (u) => <Badge tone={u.role === 'ADMIN' ? 'navy' : 'blue'}>{u.roleLabel}</Badge> },
+              { header: 'Sucursal / dpto.', cell: (u: UserRow) => <span className="text-xs">{[u.branch?.name, u.department?.name].filter(Boolean).join(' · ') || '—'}</span> },
+              { header: 'Último acceso', cell: (u) => (u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : <span className="text-xs text-slate-400">{'Nunca'}</span>) },
               {
                 header: 'Estado',
                 cell: (u) => (
                   <span className="flex flex-wrap gap-1">
                     {u.active ? <Badge tone="green">Activo</Badge> : <Badge>Desactivado</Badge>}
-                    {u.mustChangePassword && isStaff && <Badge tone="orange">Debe cambiar contraseña</Badge>}
+                    {u.mustChangePassword && <Badge tone="orange">Debe cambiar contraseña</Badge>}
                   </span>
                 ),
               },
@@ -132,11 +112,9 @@ export function UsersPage() {
                 align: 'right',
                 cell: (u) => (
                   <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                    {isStaff && (
-                      <Button size="sm" variant="ghost" icon={<KeyRound className="size-3.5" />} onClick={() => setResetting(u)}>
-                        Contraseña
-                      </Button>
-                    )}
+                    <Button size="sm" variant="ghost" icon={<KeyRound className="size-3.5" />} onClick={() => setResetting(u)}>
+                      Contraseña
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"

@@ -4,11 +4,10 @@ SATGest no necesita servidor propio:
 
 ```
 Navegador ──► GitHub Pages              https://<usuario>.github.io/satgest/
-   │          (apps/web compilada: interfaz del personal, portal, seguimiento,
-   │           formulario de entrada, PDF, copias de seguridad)
+   │          (apps/web compilada: interfaz del personal, PDF, copias de seguridad)
    │
    └────────► Firebase (plan Spark, gratuito)
-                ├── Authentication   cuentas del personal y de los clientes del portal
+                ├── Authentication   cuentas del personal
                 └── Cloud Firestore  datos, protegidos por las reglas de firestore.rules
 ```
 
@@ -79,7 +78,7 @@ Si el repositorio es privado, GitHub Pages requiere un plan de pago de GitHub.
 ## 6. Instalación inicial
 
 1. Abra la web. Con la base de datos vacía aparece **Instalación inicial**.
-2. Indique el nombre de la entidad, su nombre, correo y contraseña. Se crean la cuenta de administración y la configuración por defecto (sede central, departamentos, tipos de IVA, tipos de equipo y plantillas de mensajes). Las reglas impiden repetir la instalación.
+2. Indique el nombre de la entidad, su nombre, correo y contraseña. Se crean la cuenta de administración y la configuración por defecto (sede central, departamentos, tipos de equipo y plantillas de mensajes). Las reglas impiden repetir la instalación.
 3. Hágalo justo después de publicar: hasta entonces, la primera persona que abra la web podría instalarla.
 4. En **Administración → Configuración**:
    - complete los datos de la entidad (CIF, dirección, teléfono, correo, web) y el logotipo; aparecen en la aplicación, los PDF y los mensajes;

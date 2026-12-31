@@ -70,7 +70,7 @@ export function DevicesPage() {
 }
 
 interface DeviceDetail extends Device {
-  client: { id: string; name: string; code: string; phone: string | null; email: string | null };
+  client: { id: string; name: string; code: string };
   attachments: Attachment[];
   warranties: { id: string; startDate: string; endDate: string; status: string; ticket: { id: string; number: string } }[];
   tickets: {

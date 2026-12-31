@@ -8,7 +8,6 @@ import { matches, paged, paginationSchema, parse, reqStr, sortBy } from '../core
 import { fmtDate, INCIDENT_LABELS, OUTCOME_LABELS, TICKET_STATUS_LABELS } from '../core/labels';
 import { can, FileResult, Router } from '../core/router';
 import { transact } from '../core/tx';
-import { normalizeTaxId } from '../core/validators';
 import { clientIndex } from './clients';
 import { deviceIndex } from './devices';
 import { exportRows } from './export';
@@ -305,9 +304,7 @@ export function registerAnalytics(r: Router) {
   // ── Buscador global ──
   r.get('/search', { access: 'staff' }, async ({ ctx, user, query }) => {
     const { q } = parse(z.object({ q: z.string().trim().min(2).max(100) }), query);
-    const digits = q.replace(/\D/g, '');
     const take = 6;
-    const tax = normalizeTaxId(q);
     const [tickets, clients, devices, quotes] = await Promise.all([
       can(user, 'tickets.view') ? ticketIndex(ctx).all() : Promise.resolve([]),
       can(user, 'clients.view') ? clientIndex(ctx).all() : Promise.resolve([]),
@@ -323,9 +320,9 @@ export function registerAnalytics(r: Router) {
         .slice(0, take)
         .map((t) => ({ id: t.id, number: t.number, status: t.status, statusLabel: TICKET_STATUS_LABELS[t.status], client: { name: t.client.name }, device: { brand: t.device.brand, model: t.device.model } })),
       clients: clients
-        .filter((c) => matches(q, c.name, c.tradeName, c.email, c.code) || (!!c.taxId && !!tax && c.taxId.includes(tax)) || (digits.length >= 4 && !!c.phone?.replace(/\D/g, '').includes(digits)))
+        .filter((c) => matches(q, c.name, c.email, c.code, c.center))
         .slice(0, take)
-        .map((c) => ({ id: c.id, code: c.code, name: c.name, phone: c.phone, email: c.email })),
+        .map((c) => ({ id: c.id, code: c.code, name: c.name, center: c.center, email: c.email })),
       devices: devices
         .filter((d) => matches(q, d.serialNumber, d.inventoryNumber, d.model))
         .slice(0, take)

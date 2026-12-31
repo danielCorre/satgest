@@ -1,7 +1,6 @@
 import type { Ctx } from '../../core/context';
 import { fmtDate, fmtDateTime, INCIDENT_LABELS, OUTCOME_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS } from '../../core/labels';
 import { formatEUR } from '../../core/money';
-import { getClient } from '../clients';
 import type { DeviceDoc } from '../devices';
 import { getCompany } from '../shared';
 import type { TicketDetailResult } from '../tickets';
@@ -19,7 +18,7 @@ const sortByDate = <X extends { createdAt: string }>(xs: X[]) => [...xs].sort((a
 export async function renderReceiptPdf(ctx: Ctx, t: T) {
   const company = await getCompany(ctx);
   const logo = await loadLogo(ctx);
-  const c = { ...t.client, ...(await getClient(ctx, t.clientId).catch(() => ({}))) } as T['client'] & { address?: string | null; postalCode?: string | null; city?: string | null };
+  const c = t.client;
   const doc = createDoc({ title: `Resguardo ${t.number}` });
 
   drawHeader(doc, company, logo, 'Resguardo de depósito', [
@@ -31,23 +30,20 @@ export async function renderReceiptPdf(ctx: Ctx, t: T) {
 
   const left = doc.page.margins.left;
   const right = doc.page.width - doc.page.margins.right;
+  // QR interno: abre la ficha de la reparación (con sesión del personal).
   const startY = doc.y;
-  const qr = await qrImage(`${ctx.appUrl}/seguimiento?numero=${encodeURIComponent(t.number)}`, 260);
-  doc.image(qr, right - 90, startY, { width: 90 });
-  doc.font('Helvetica').fontSize(7).fillColor(C.muted).text('Consulte el estado en', right - 120, startY + 94, { width: 120, align: 'center' });
-  doc.font('Helvetica').fontSize(7).fillColor(C.accent).text(`${ctx.appUrl.replace(/^https?:\/\//, '')}/seguimiento`, right - 120, doc.y, { width: 120, align: 'center' });
-  doc.font('Helvetica').fontSize(7.5).fillColor(C.muted).text('Código de consulta', right - 120, doc.y + 4, { width: 120, align: 'center' });
-  doc.font('Helvetica-Bold').fontSize(14).fillColor(C.brand).text(t.trackingCode, right - 120, doc.y, { width: 120, align: 'center', characterSpacing: 2 });
+  const qr = await qrImage(ticketQrUrl(ctx, t.number), 200);
+  doc.image(qr, right - 70, startY, { width: 70 });
 
   doc.y = startY;
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.brand).text('CLIENTE', left, doc.y);
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C.brand).text('SOLICITANTE', left, doc.y);
   doc.moveDown(0.2);
   doc.font('Helvetica-Bold').fontSize(9).fillColor(C.text).text(`${c.name} (${c.code})`, left, doc.y, { width: 330 });
   doc.font('Helvetica').fontSize(8.5);
-  for (const l of [c.taxId ? `NIF: ${c.taxId}` : null, [c.address, c.postalCode, c.city].filter(Boolean).join(', '), [c.phone, c.email].filter(Boolean).join(' · ')]) {
+  for (const l of [c.center, c.email]) {
     if (l) doc.text(l, left, doc.y, { width: 330 });
   }
-  doc.y = Math.max(doc.y + 8, startY + 150);
+  doc.y = Math.max(doc.y + 8, startY + 80);
 
   const dv = t.device;
   sectionTitle(doc, 'Equipo recibido');
@@ -79,11 +75,11 @@ export async function renderReceiptPdf(ctx: Ctx, t: T) {
   ensureSpace(doc, 85);
   const sigY = doc.y + 4;
   const sig = await loadAttachment(ctx, signatureOf(t, 'FIRMA_RECEPCION'));
-  signatureBox(doc, left, sigY, 240, 'Firma del cliente (conforme con las condiciones)', sig);
+  signatureBox(doc, left, sigY, 240, 'Firma del solicitante (conforme con las condiciones)', sig);
   signatureBox(doc, right - 240, sigY, 240, `Recibido por ${company.name}`, null, t.createdBy?.name ?? '');
   doc.y = sigY + 78;
 
-  drawFooters(doc, `Conserve este resguardo: será necesario para retirar el equipo. ${company.name} · ${company.phone ?? ''}`);
+  drawFooters(doc, `Resguardo de depósito · ${company.name}`);
   return finish(doc, `Resguardo-${t.number}.pdf`);
 }
 
@@ -148,10 +144,10 @@ export async function renderDeliveryPdf(ctx: Ctx, t: T) {
     ['Entregado por', t.deliveredBy?.name ?? '—'],
   ]);
 
-  sectionTitle(doc, 'Cliente y equipo');
+  sectionTitle(doc, 'Solicitante y equipo');
   keyValues(doc, [
-    ['Cliente', `${t.client.name} (${t.client.code})`],
-    ['NIF', t.client.taxId],
+    ['Solicitante', `${t.client.name} (${t.client.code})`],
+    ['Centro o departamento', t.client.center],
     ['Equipo', `${t.device.category.name} · ${t.device.brand} ${t.device.model}`],
     ['Nº de serie', t.device.serialNumber],
     ['Accesorios devueltos', t.accessoriesReceived],
@@ -194,15 +190,15 @@ export async function renderDeliveryPdf(ctx: Ctx, t: T) {
     left,
     sigY,
     260,
-    'Recibí conforme (firma del cliente)',
+    'Recibí conforme (firma)',
     sig,
-    [t.deliveredToName, t.deliveredToDocument].filter(Boolean).join(' · '),
+    t.deliveredToName ?? '',
   );
   signatureBox(doc, right - 220, sigY, 220, `Por ${company.name}`, null, t.deliveredBy?.name ?? '');
   doc.y = sigY + 78;
   if (t.deliveryNotes) paragraph(doc, `Notas de entrega: ${t.deliveryNotes}`);
 
-  drawFooters(doc, [company.legalName, company.taxId ? `NIF ${company.taxId}` : ''].filter(Boolean).join(' · '));
+  drawFooters(doc, `Justificante de entrega · ${company.name}`);
   return finish(doc, `Entrega-${t.number}.pdf`);
 }
 

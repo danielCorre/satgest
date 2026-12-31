@@ -8,25 +8,21 @@ Sin servidor propio, algunas tareas las hace la aplicación de una persona de **
 
 | Tarea | Cuándo se hace |
 |---|---|
-| Registrar las solicitudes del formulario web como tickets | En segundos, en cuanto una de esas personas tiene la aplicación abierta |
-| Incorporar los mensajes de clientes y sus respuestas a presupuestos | Igual |
-| Registrar la aceptación de la privacidad y los cambios de preferencias del portal | Igual |
 | Caducar los presupuestos vencidos | Al abrir la aplicación y después cada 3 horas como máximo |
 | Avisar de reparaciones que superan la fecha estimada | Igual |
 | Borrar los códigos de acceso cuando vence el plazo de conservación | Igual |
-| Limpiar las solicitudes del formulario ya registradas | Igual |
 
-Si nadie de esos roles abre la aplicación (por ejemplo, un fin de semana), lo que llega queda guardado y se procesa en cuanto alguien entra. El cliente que envía el formulario ve «Solicitud recibida» con una referencia y, si mantiene la página abierta, el número de ticket en cuanto se registra.
+Si nadie de esos roles abre la aplicación (por ejemplo, un fin de semana), las tareas se hacen en cuanto alguien entra. No hay nada que llegue desde fuera: todas las reparaciones las registra el personal.
 
 Las tareas periódicas también se pueden lanzar en **Configuración → Integraciones → Tareas automáticas → Ejecutar ahora**, que muestra la última ejecución y su resultado. Aunque varias personas tengan la aplicación abierta, un bloqueo en Firestore impide que se ejecuten dos veces a la vez.
 
 ## Comunicaciones a clientes
 
-Los avisos se preparan solos y quedan **pendientes de enviar** en **Gestión → Comunicaciones** (ver [INTEGRACIONES.md](INTEGRACIONES.md#2-avisos-a-clientes-por-correo-y-whatsapp)). Revíselo a diario: abra cada aviso, pulse **Enviar por correo** o **Enviar por WhatsApp**, envíelo y márquelo como enviado.
+Los avisos se preparan solos y quedan **pendientes de enviar** en **Gestión → Comunicaciones** (ver [INTEGRACIONES.md](INTEGRACIONES.md#2-avisos-a-clientes-por-correo-electrónico)). Revíselo a diario: abra cada aviso, pulse **Enviar por correo**, envíelo y márquelo como enviado. Cuando el cliente responda a un presupuesto, regístrelo en el presupuesto con **Aceptado** o **Rechazado**.
 
 ## Copias de seguridad
 
-**Administración → Auditoría y copias → Copias de seguridad → Descargar copia ahora** genera en el navegador un archivo `satgest-copia-AAAAMMDD-HHMMSS.json` con todos los datos: configuración, usuarios, clientes, equipos, tickets con su historial, presupuestos, mensajes, comunicaciones, enlaces de entrada y auditoría.
+**Administración → Auditoría y copias → Copias de seguridad → Descargar copia ahora** genera en el navegador un archivo `satgest-copia-AAAAMMDD-HHMMSS.json` con todos los datos: configuración, usuarios, clientes, equipos, tickets con su historial, presupuestos, comunicaciones y auditoría.
 
 - Con **«Incluir fotos, firmas y documentos»** marcado, la copia también contiene los archivos (puede ocupar bastante más).
 - **Los códigos de acceso a los equipos no se incluyen nunca**: son temporales y especialmente sensibles.

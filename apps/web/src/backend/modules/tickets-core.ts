@@ -15,9 +15,6 @@ type Ref = { id: string; name: string } | null;
 export interface TicketDoc {
   id: string;
   number: string;
-  trackingCode: string;
-  /** Documento público de seguimiento: `${number}_${trackingCode}`. */
-  trackingId: string;
   /** Fragmento del índice resumen (mes de entrada). */
   indexKey: string;
   clientId: string;
@@ -26,8 +23,7 @@ export interface TicketDoc {
   departmentId: string | null;
   assignedTechId: string | null;
   createdById: string;
-  intakeLinkId: string | null;
-  client: { id: string; code: string; name: string; phone: string | null; phone2?: string | null; email: string | null; taxId: string | null; preferredChannel: string; anonymizedAt: string | null; type?: string; contactPerson?: string | null };
+  client: { id: string; code: string; name: string; email: string | null; center: string | null; anonymizedAt: string | null };
   device: { id: string; brand: string; model: string; serialNumber: string | null; inventoryNumber: string | null; categoryId: string; category: { id?: string; name: string } };
   assignedTech: { id: string; name: string; color: string | null } | null;
   createdBy: Ref;
@@ -35,7 +31,6 @@ export interface TicketDoc {
   qcBy: Ref;
   branch: Ref;
   department: Ref;
-  intakeLink: Ref;
   receivedAt: string;
   incidentType: IncidentType;
   priority: TicketPriority;
@@ -64,13 +59,11 @@ export interface TicketDoc {
   deliveredAt: string | null;
   deliveredById: string | null;
   deliveredToName: string | null;
-  deliveredToDocument: string | null;
   deliveryNotes: string | null;
   qcById: string | null;
   qcAt: string | null;
   qcNotes: string | null;
   overdueNotifiedAt: string | null;
-  unreadClientMessages: number;
   createdAt: string;
   updatedAt: string;
   statusHistory: { id: string; fromStatus: TicketStatus | null; toStatus: TicketStatus; comment: string | null; createdAt: string; user: Ref }[];
@@ -320,13 +313,10 @@ export interface TicketSummary {
   assignedTechId: string | null;
   branchId: string | null;
   departmentId: string | null;
-  intakeLinkId: string | null;
-  unreadClientMessages: number;
-  client: { id: string; name: string; code: string; phone: string | null; taxId: string | null };
+  client: { id: string; name: string; code: string; center: string | null };
   device: { id: string; brand: string; model: string; serialNumber: string | null; category: { name: string } };
   assignedTech: { id: string; name: string; color: string | null } | null;
   branch: Ref;
-  intakeLink: Ref;
   warranty: Pick<Warranty, 'id' | 'startDate' | 'endDate' | 'status' | 'voidReason' | 'terms' | 'createdAt' | 'claims'> | null;
   /** Tiempo registrado: [usuario, inicio, minutos]. */
   time: [string, string, number][];
@@ -359,13 +349,10 @@ export function summarize(t: TicketDoc): TicketSummary {
     assignedTechId: t.assignedTechId,
     branchId: t.branchId,
     departmentId: t.departmentId,
-    intakeLinkId: t.intakeLinkId,
-    unreadClientMessages: t.unreadClientMessages ?? 0,
-    client: { id: t.client.id, name: t.client.name, code: t.client.code, phone: t.client.phone, taxId: t.client.taxId },
+    client: { id: t.client.id, name: t.client.name, code: t.client.code, center: t.client.center ?? null },
     device: { id: t.device.id, brand: t.device.brand, model: t.device.model, serialNumber: t.device.serialNumber, category: { name: t.device.category.name } },
     assignedTech: t.assignedTech,
     branch: t.branch,
-    intakeLink: t.intakeLink,
     warranty: t.warranty
       ? { id: t.warranty.id, startDate: t.warranty.startDate, endDate: t.warranty.endDate, status: t.warranty.status, voidReason: t.warranty.voidReason, terms: t.warranty.terms, createdAt: t.warranty.createdAt, claims: t.warranty.claims }
       : null,
@@ -384,48 +371,12 @@ export const ticketIndex = (ctx: Ctx) => {
 export const isOverdue = (t: { estimatedDate: string | null; status: TicketStatus }) =>
   !!t.estimatedDate && new Date(t.estimatedDate).getTime() < Date.now() && WORKSHOP_STATUSES.includes(t.status);
 
-// ───────────────────────── Vista pública ─────────────────────────
-
-/** Campos visibles para el cliente (consulta pública y portal). Sin notas internas, costes ni códigos. */
-export function publicView(t: TicketDoc) {
-  const rep = t.technicalReport;
-  const showAll = ['ENTREGADO', 'PENDIENTE_RECOGIDA', 'REPARADO'].includes(t.status);
-  return {
-    ticketId: t.id,
-    number: t.number,
-    clientId: t.clientId,
-    deviceId: t.deviceId,
-    status: t.status,
-    statusLabel: TICKET_STATUS_LABELS[t.status],
-    receivedAt: t.receivedAt,
-    estimatedDate: t.estimatedDate,
-    deliveredAt: t.deliveredAt,
-    problemDescription: t.problemDescription,
-    publicNotes: t.publicNotes,
-    accessoriesReceived: t.accessoriesReceived,
-    outcome: t.outcome,
-    isWarranty: t.isWarranty,
-    anonymized: !!t.client.anonymizedAt,
-    device: { id: t.device.id, category: t.device.category.name, brand: t.device.brand, model: t.device.model, serialNumber: t.device.serialNumber },
-    report: rep
-      ? showAll
-        ? { diagnosis: rep.diagnosis, solution: rep.solution, recommendations: rep.recommendations, finalResult: rep.finalResult }
-        : { diagnosis: rep.diagnosis, solution: null, recommendations: null, finalResult: null }
-      : null,
-    history: t.statusHistory.map((h) => ({ status: h.toStatus, label: TICKET_STATUS_LABELS[h.toStatus], at: h.createdAt })),
-    attachments: t.attachments.filter((a) => a.isPublic).map((a) => ({ id: a.id, kind: a.kind, filename: a.filename, mimeType: a.mimeType, caption: a.caption })),
-    warranty: t.warranty ? { startDate: t.warranty.startDate, endDate: t.warranty.endDate, status: t.warranty.status, terms: t.warranty.terms } : null,
-    updatedAt: t.updatedAt,
-  };
-}
-
-/** Guarda el ticket completo, su resumen y su vista pública en la misma escritura. */
+/** Guarda el ticket completo y su resumen en la misma escritura. */
 export function saveTicket(w: Writer, ctx: Ctx, t: TicketDoc, opts: { touch?: boolean } = {}) {
   if (opts.touch !== false) t.updatedAt = nowIso();
   const { id: _id, ...data } = t;
   w.set(ref(ctx, 'tickets', t.id), data);
   ticketIndex(ctx).put(w, t.indexKey, t.id, summarize(t));
-  w.set(ref(ctx, 'tracking', t.trackingId), publicView(t), { merge: true });
 }
 
 /** Fragmento mensual del índice (AAAA-MM): cada documento queda muy por debajo de 1 MiB. */

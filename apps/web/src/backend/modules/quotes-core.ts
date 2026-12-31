@@ -1,4 +1,4 @@
-import { deleteField, doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx } from '../core/context';
 import { nowIso, plain, ref } from '../core/db';
@@ -15,7 +15,6 @@ export const lineSchema = z.object({
   quantity: z.coerce.number().min(-100000).max(100000).refine((v) => v !== 0, 'La cantidad no puede ser 0'),
   unitPrice: z.coerce.number().min(0, 'El precio no puede ser negativo').max(1_000_000),
   discountPct: z.coerce.number().min(0).max(100).default(0),
-  taxRate: z.coerce.number().min(0).max(100),
 });
 export type LineInput = z.infer<typeof lineSchema>;
 
@@ -27,7 +26,6 @@ export interface QuoteLine {
   quantity: number;
   unitPrice: number;
   discountPct: number;
-  taxRate: number;
   lineBase: number;
 }
 export interface QuoteEvent {
@@ -51,14 +49,11 @@ export interface QuoteDoc {
   client: { id: string; name: string; code: string };
   ticketId: string | null;
   ticket: { id: string; number: string } | null;
-  trackingId: string | null;
   issueDate: string;
   validUntil: string;
   globalDiscountPct: number;
   subtotal: number;
   discountTotal: number;
-  taxBase: number;
-  taxTotal: number;
   total: number;
   notes: string | null;
   conditions: string | null;
@@ -79,7 +74,7 @@ export interface QuoteDoc {
 
 export type QuoteSummary = Pick<
   QuoteDoc,
-  'id' | 'number' | 'status' | 'clientId' | 'client' | 'ticketId' | 'ticket' | 'issueDate' | 'validUntil' | 'total' | 'taxBase' | 'taxTotal' | 'decidedAt' | 'createdById' | 'createdAt'
+  'id' | 'number' | 'status' | 'clientId' | 'client' | 'ticketId' | 'ticket' | 'issueDate' | 'validUntil' | 'total' | 'decidedAt' | 'createdById' | 'createdAt'
 > & { createdBy: { name: string } };
 
 export const quoteIndex = (ctx: Ctx) => {
@@ -87,30 +82,7 @@ export const quoteIndex = (ctx: Ctx) => {
   return ctx.live.quoteIndex as unknown as LiveIndex<QuoteSummary>;
 };
 
-const PENDING: QuoteStatus[] = ['ENVIADO', 'PENDIENTE_APROBACION'];
-
-/** Lo que ve el cliente de un presupuesto (consulta pública y portal). */
-export const publicQuote = (q: QuoteDoc) => ({
-  id: q.id,
-  number: q.number,
-  status: q.status,
-  issueDate: q.issueDate,
-  validUntil: q.validUntil,
-  subtotal: q.subtotal,
-  discountTotal: q.discountTotal,
-  globalDiscountPct: q.globalDiscountPct,
-  taxBase: q.taxBase,
-  taxTotal: q.taxTotal,
-  total: q.total,
-  notes: q.notes,
-  conditions: q.conditions,
-  decidedAt: q.decidedAt,
-  decisionName: q.decisionName,
-  ticket: q.ticket,
-  lines: q.lines.map(({ id, type, description, quantity, unitPrice, discountPct, taxRate, lineBase }) => ({ id, type, description, quantity, unitPrice, discountPct, taxRate, lineBase })),
-});
-
-/** Guarda el presupuesto, su resumen y sus proyecciones públicas (seguimiento y portal). */
+/** Guarda el presupuesto y su resumen en la misma escritura. */
 export function saveQuote(w: Writer, ctx: Ctx, q: QuoteDoc) {
   q.updatedAt = nowIso();
   const { id: _id, ...data } = q;
@@ -126,29 +98,11 @@ export function saveQuote(w: Writer, ctx: Ctx, q: QuoteDoc) {
     issueDate: q.issueDate,
     validUntil: q.validUntil,
     total: q.total,
-    taxBase: q.taxBase,
-    taxTotal: q.taxTotal,
     decidedAt: q.decidedAt,
     createdById: q.createdById,
     createdAt: q.createdAt,
     createdBy: { name: q.createdBy.name },
   });
-  const visible = q.status !== 'BORRADOR';
-  const pending = PENDING.includes(q.status);
-  // Fin de validez: último segundo del día indicado.
-  const validEnd = new Date(new Date(q.validUntil).setHours(23, 59, 59, 999));
-  if (visible) w.set(ref(ctx, 'portalQuotes', q.id), { ...publicQuote(q), clientId: q.clientId, trackingId: q.trackingId, pending, validEnd });
-  else w.delete(ref(ctx, 'portalQuotes', q.id));
-  if (q.trackingId) {
-    w.set(
-      ref(ctx, 'tracking', q.trackingId),
-      {
-        quotes: { [q.id]: visible ? publicQuote(q) : deleteField() },
-        pendingQuotes: { [q.id]: pending ? validEnd : deleteField() },
-      },
-      { merge: true },
-    );
-  }
 }
 
 export async function loadQuote(ctx: Ctx, id: string, tx?: Tx): Promise<QuoteDoc> {
@@ -169,15 +123,12 @@ export function prepareLines(lines: LineInput[], globalDiscountPct: number) {
       quantity: l.quantity,
       unitPrice: l.unitPrice,
       discountPct: l.discountPct,
-      taxRate: l.taxRate,
       lineBase: totals.lines[i]!.lineBase,
     })),
     header: {
       globalDiscountPct,
       subtotal: totals.subtotal,
       discountTotal: totals.discountTotal,
-      taxBase: totals.taxBase,
-      taxTotal: totals.taxTotal,
       total: totals.total,
     },
   };
@@ -203,6 +154,6 @@ export interface DecisionInput {
   name: string;
   comment?: string | null;
   userAgent?: string | null;
-  /** Usuario que registra la decisión (personal o usuario del portal). */
+  /** Usuario del personal que registra la decisión. */
   actor: { id: string | null; role: Role; name?: string };
 }

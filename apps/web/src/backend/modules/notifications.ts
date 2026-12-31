@@ -33,7 +33,7 @@ export const MESSAGE_STATUSES = ['PENDIENTE', 'ENVIADO', 'DESCARTADO', 'ERROR', 
 export interface OutboxRow {
   id: string;
   event: NotificationEvent;
-  channel: 'EMAIL' | 'WHATSAPP';
+  channel: 'EMAIL';
   clientId: string;
   client: { id: string; name: string } | null;
   ticketId: string | null;
@@ -76,7 +76,7 @@ export function registerNotifications(r: Router) {
     await b.commit();
   });
 
-  // ── Comunicaciones con clientes (envío manual desde el correo o el WhatsApp del taller) ──
+  // ── Comunicaciones con clientes (envío manual desde el correo del servicio técnico) ──
   r.get('/communications/messages', { perms: ['communications.view'] }, async ({ ctx, query }) => {
     const q = parse(
       paginationSchema.extend({

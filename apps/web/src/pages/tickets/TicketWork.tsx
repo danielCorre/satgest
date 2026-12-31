@@ -37,8 +37,8 @@ export function TicketWork({ ticket: t }: { ticket: TicketDetail }) {
 const REPORT_FIELDS: [keyof NonNullable<TicketDetail['technicalReport']>, string, string][] = [
   ['detectedProblem', 'Problema detectado', 'Síntomas comprobados por el técnico'],
   ['cause', 'Causa', 'Origen de la avería'],
-  ['diagnosis', 'Diagnóstico', 'Visible para el cliente'],
-  ['solution', 'Solución aplicada', 'Visible para el cliente'],
+  ['diagnosis', 'Diagnóstico', 'Aparece en el justificante de entrega'],
+  ['solution', 'Solución aplicada', 'Aparece en el justificante de entrega'],
   ['replacedComponents', 'Componentes sustituidos', ''],
   ['testsSummary', 'Pruebas realizadas', 'Resumen de verificaciones'],
   ['finalResult', 'Resultado final', ''],

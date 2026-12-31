@@ -58,7 +58,6 @@ it('completa una instalación interrumpida con el mismo correo y contraseña', a
     active: true,
     branchId: null,
     departmentId: null,
-    clientId: null,
     color: '#ea580c',
     lastLoginAt: now,
     mustChangePassword: false,

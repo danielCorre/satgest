@@ -260,7 +260,7 @@ export function NewTicketPage() {
           <Card title="Observaciones" className="lg:col-span-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Textarea label="Notas internas (solo personal)" rows={2} {...b('internalNotes')} />
-              <Textarea label="Observaciones visibles para el cliente" rows={2} {...b('publicNotes')} />
+              <Textarea label="Observaciones para el cliente (resguardo y avisos)" rows={2} {...b('publicNotes')} />
             </div>
           </Card>
         </div>
@@ -289,7 +289,7 @@ export function NewTicketPage() {
           <Card title="Firma de conformidad del cliente">
             <p className="mb-2 text-xs text-slate-500">El cliente firma aceptando las condiciones de depósito que figuran en el resguardo. Opcional: también puede firmar el resguardo impreso.</p>
             <SignaturePad onChange={setSignature} />
-            <Checkbox className="mt-3" label="Enviar al cliente el aviso de apertura con el enlace de seguimiento" checked={f.values.notifyClient} onChange={(e) => f.set('notifyClient', e.target.checked)} />
+            <Checkbox className="mt-3" label="Preparar el aviso de apertura por correo al cliente" checked={f.values.notifyClient} onChange={(e) => f.set('notifyClient', e.target.checked)} />
           </Card>
         </div>
       )}

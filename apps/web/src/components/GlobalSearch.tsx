@@ -9,7 +9,7 @@ import { Spinner } from './ui';
 
 interface SearchResult {
   tickets: { id: string; number: string; statusLabel: string; client: { name: string }; device: { brand: string | null; model: string | null } }[];
-  clients: { id: string; code: string; name: string; phone: string | null; email: string | null }[];
+  clients: { id: string; code: string; name: string; center: string | null; email: string | null }[];
   devices: { id: string; brand: string | null; model: string | null; serialNumber: string | null; client: { name: string } }[];
   quotes: { id: string; number: string; status: string; total: number; client: { name: string } }[];
 }
@@ -67,7 +67,7 @@ export function GlobalSearch() {
   const hits: Hit[] = d
     ? [
         ...d.tickets.map((t) => ({ key: `t${t.id}`, group: 'Reparaciones', to: `/tickets/${t.id}`, icon: <Ticket className={ic} />, title: `${t.number} · ${t.client.name}`, sub: `${[t.device.brand, t.device.model].filter(Boolean).join(' ')} · ${t.statusLabel}` })),
-        ...d.clients.map((c) => ({ key: `c${c.id}`, group: 'Clientes', to: `/clientes/${c.id}`, icon: <Users className={ic} />, title: c.name, sub: [c.code, c.phone, c.email].filter(Boolean).join(' · ') })),
+        ...d.clients.map((c) => ({ key: `c${c.id}`, group: 'Clientes', to: `/clientes/${c.id}`, icon: <Users className={ic} />, title: c.name, sub: [c.code, c.center, c.email].filter(Boolean).join(' · ') })),
         ...d.devices.map((x) => ({ key: `d${x.id}`, group: 'Equipos', to: `/equipos/${x.id}`, icon: <Monitor className={ic} />, title: [x.brand, x.model].filter(Boolean).join(' ') || 'Equipo', sub: `${x.serialNumber ? `S/N ${x.serialNumber} · ` : ''}${x.client.name}` })),
         ...d.quotes.map((x) => ({ key: `q${x.id}`, group: 'Presupuestos', to: `/presupuestos/${x.id}`, icon: <FileText className={ic} />, title: `${x.number} · ${x.client.name}`, sub: `${QUOTE_STATUS[x.status]} · ${fmtMoney(x.total)}` })),
       ]
@@ -106,7 +106,7 @@ export function GlobalSearch() {
           }
         }}
         type="search"
-        placeholder="Buscar ticket, cliente, teléfono, NIF, nº de serie…"
+        placeholder="Buscar ticket, cliente, centro, nº de serie…"
         className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pr-14 pl-9 text-sm focus:border-action-500 focus:bg-white focus:ring-2 focus:ring-action-100 focus:outline-none"
         aria-label="Búsqueda global"
       />

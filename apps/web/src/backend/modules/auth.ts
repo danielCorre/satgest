@@ -3,7 +3,7 @@ import { doc, getDoc, writeBatch } from 'firebase/firestore';
 import { z } from 'zod';
 import type { Ctx, Profile } from '../core/context';
 import { nowIso, plain, ref } from '../core/db';
-import { CATEGORIES, COMPANY_DEFAULTS, DEPARTMENTS, TAX_RATES } from '../core/defaults';
+import { CATEGORIES, COMPANY_DEFAULTS, DEPARTMENTS } from '../core/defaults';
 import { ApiError, badRequest, conflict, forbidden, fromFirebase, unauthorized } from '../core/errors';
 import { parse, reqStr } from '../core/http';
 import { ROLE_LABELS, ROLE_PERMISSIONS } from '../core/permissions';
@@ -13,7 +13,7 @@ import { audit, invalidate } from './shared';
 import { writePublicCompany } from './settings';
 import { passwordSchema, revokeNow } from './users';
 
-export function serializeUser(u: Profile & { mustChangePassword?: boolean; privacyAcceptedAt?: string | null }) {
+export function serializeUser(u: Profile & { mustChangePassword?: boolean }) {
   return {
     id: u.id,
     email: u.email,
@@ -23,9 +23,7 @@ export function serializeUser(u: Profile & { mustChangePassword?: boolean; priva
     roleLabel: ROLE_LABELS[u.role],
     branchId: u.branchId,
     departmentId: u.departmentId,
-    clientId: u.clientId,
     mustChangePassword: !!u.mustChangePassword,
-    privacyAccepted: u.role !== 'CLIENTE' || !!u.privacyAcceptedAt,
     permissions: ROLE_PERMISSIONS[u.role],
   };
 }
@@ -94,17 +92,6 @@ export function registerAuth(r: Router, session: SessionApi) {
     await batched(ctx, (w) => w.update(ref(ctx, 'users', user.id), update));
     Object.assign(ctx.user!, update);
     invalidate(ctx, 'users');
-    return { user: serializeUser(ctx.user!) };
-  });
-
-  /** Aceptación de la información de privacidad por el cliente en su primer acceso al portal. */
-  r.post('/auth/accept-privacy', { access: 'client' }, async ({ ctx, user }) => {
-    const at = nowIso();
-    const b = writeBatch(ctx.db);
-    b.update(ref(ctx, 'users', user.id), { privacyAcceptedAt: at });
-    b.set(ref(ctx, 'inbox', `privacy_${user.id}`), { type: 'PRIVACY', clientId: user.clientId, uid: user.id, at, createdAt: at });
-    await b.commit();
-    (ctx.user as Profile & { privacyAcceptedAt?: string }).privacyAcceptedAt = at;
     return { user: serializeUser(ctx.user!) };
   });
 
@@ -255,7 +242,6 @@ export function registerAuth(r: Router, session: SessionApi) {
       active: true,
       branchId: null,
       departmentId: null,
-      clientId: null,
       color: '#ea580c',
       lastLoginAt: now,
       mustChangePassword: false,
@@ -278,13 +264,12 @@ export function registerAuth(r: Router, session: SessionApi) {
     const catalog = {
       branches: [{ id: id(), code: 'CENTRAL', name: 'Sede central', address: null, city: null, phone: null, email: null, active: true, createdAt: now }],
       departments: DEPARTMENTS.map((name) => ({ id: id(), name, description: null, active: true, createdAt: now })),
-      taxRates: TAX_RATES.map((t) => ({ id: id(), ...t, active: true })),
       categories: CATEGORIES.map((name, i) => ({ id: id(), name, sortOrder: i, active: true })),
     };
     await batched(ctx, (w) => {
       w.set(ref(ctx, 'config', 'company'), company);
       w.set(ref(ctx, 'config', 'catalog'), catalog);
-      writePublicCompany(w, ctx, company, catalog, null);
+      writePublicCompany(w, ctx, company, null);
       w.update(ref(ctx, 'users', uid), { branchId: catalog.branches[0]!.id });
     });
     invalidate(ctx, 'company', 'catalog', 'users');

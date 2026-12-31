@@ -10,9 +10,7 @@ import { registerAuth } from './modules/auth';
 import { registerBackups, registerFiles } from './modules/admin';
 import { registerClients } from './modules/clients';
 import { registerDevices } from './modules/devices';
-import { registerIntake } from './modules/intake';
 import { registerNotifications } from './modules/notifications';
-import { registerPortal } from './modules/portal';
 import { PROCESSOR_ROLES, startProcessor } from './modules/processor';
 import { registerQuotes } from './modules/quotes';
 import { registerSettings } from './modules/settings';
@@ -230,8 +228,6 @@ export function createBackend(cfg: BackendConfig) {
   registerQuotes(router);
   registerAnalytics(router);
   registerNotifications(router);
-  registerPortal(router);
-  registerIntake(router);
   registerFiles(router);
   registerBackups(router);
 

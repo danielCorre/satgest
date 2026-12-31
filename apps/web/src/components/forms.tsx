@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Paged } from '@/lib/api';
 import { toInputDate } from '@/lib/format';
 import { clean, useAction, useForm } from '@/lib/hooks';
-import { CLIENT_TYPE, CONTACT_CHANNEL, options } from '@/lib/labels';
 import { toOptions, useCategories } from '@/lib/queries';
 import { Alert, Button, Checkbox, Input, Modal, Select, Spinner, Textarea } from './ui';
 
@@ -13,65 +12,32 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Spinner, Textarea } from
 export interface Client {
   id: string;
   code: string;
-  type: 'PARTICULAR' | 'EMPRESA';
   name: string;
-  tradeName: string | null;
-  taxId: string | null;
   email: string | null;
-  phone: string | null;
-  phone2: string | null;
-  address: string | null;
-  postalCode: string | null;
-  city: string | null;
-  province: string | null;
-  country: string;
-  contactPerson: string | null;
+  center: string | null;
   notes: string | null;
-  preferredChannel: string;
-  privacyAcceptedAt: string | null;
-  marketingConsent: boolean;
   active: boolean;
   anonymizedAt: string | null;
   createdAt: string;
 }
 
-const emptyClient = {
-  type: 'PARTICULAR',
-  name: '',
-  tradeName: '',
-  taxId: '',
-  email: '',
-  phone: '',
-  phone2: '',
-  address: '',
-  postalCode: '',
-  city: '',
-  province: '',
-  country: 'España',
-  contactPerson: '',
-  notes: '',
-  preferredChannel: 'EMAIL',
-  marketingConsent: false,
-  privacyAccepted: false,
-  active: true,
-};
+const emptyClient = { name: '', email: '', center: '', notes: '', active: true };
+
+/** Centros o departamentos ya usados, para proponerlos al escribir. */
+function useCenters(enabled: boolean) {
+  return useQuery({ queryKey: ['clients', 'centers'], queryFn: () => api.get<string[]>('/clients/centers'), enabled, staleTime: 60_000 });
+}
 
 export function ClientFormModal({ open, onClose, client, onSaved }: { open: boolean; onClose: () => void; client?: Client | null; onSaved?: (c: Client) => void }) {
   const initial = client
-    ? {
-        ...emptyClient,
-        ...Object.fromEntries(Object.entries(client).map(([k, v]) => [k, v ?? ''])),
-        privacyAccepted: !!client.privacyAcceptedAt,
-        marketingConsent: client.marketingConsent,
-        active: client.active,
-      }
+    ? { name: client.name, email: client.email ?? '', center: client.center ?? '', notes: client.notes ?? '', active: client.active }
     : emptyClient;
-  const f = useForm<typeof emptyClient>(initial as typeof emptyClient);
+  const f = useForm<typeof emptyClient>(initial);
   useEffect(() => {
-    if (open) f.setValues(initial as typeof emptyClient);
+    if (open) f.setValues(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, client?.id]);
-  const [dupId, setDupId] = useState<string | null>(null);
+  const centers = useCenters(open);
 
   const save = useAction(
     async () => {
@@ -86,10 +52,6 @@ export function ClientFormModal({ open, onClose, client, onSaved }: { open: bool
         onSaved?.(c);
         onClose();
       },
-      onError: (e) => {
-        const d = (e as { status?: number; message?: string }).status === 409 ? (e as Error).message : null;
-        setDupId(d);
-      },
     },
   );
   const err = save.fieldErrors;
@@ -99,7 +61,6 @@ export function ClientFormModal({ open, onClose, client, onSaved }: { open: bool
     <Modal
       open={open}
       onClose={onClose}
-      size="lg"
       title={client ? `Editar cliente ${client.code}` : 'Nuevo cliente'}
       footer={
         <>
@@ -111,40 +72,27 @@ export function ClientFormModal({ open, onClose, client, onSaved }: { open: bool
       }
     >
       <form
-        className="grid gap-3 sm:grid-cols-6"
+        className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
         }}
       >
-        {dupId && <Alert tone="orange" className="sm:col-span-6">{dupId}</Alert>}
-        <Select wrapperClassName="sm:col-span-2" label="Tipo" options={options(CLIENT_TYPE)} {...b('type')} />
-        <Input wrapperClassName="sm:col-span-4" label={f.values.type === 'EMPRESA' ? 'Razón social' : 'Nombre y apellidos'} required {...b('name')} error={err.name} autoFocus />
-        {f.values.type === 'EMPRESA' && <Input wrapperClassName="sm:col-span-3" label="Nombre comercial" {...b('tradeName')} />}
-        <Input wrapperClassName={f.values.type === 'EMPRESA' ? 'sm:col-span-3' : 'sm:col-span-2'} label="DNI / NIE / CIF" {...b('taxId')} error={err.taxId} hint="Se valida el dígito de control." />
-        {f.values.type === 'EMPRESA' && <Input wrapperClassName="sm:col-span-3" label="Persona de contacto" {...b('contactPerson')} />}
-        <Input wrapperClassName={f.values.type === 'EMPRESA' ? 'sm:col-span-3' : 'sm:col-span-2'} label="Teléfono" type="tel" {...b('phone')} error={err.phone} />
-        <Input wrapperClassName="sm:col-span-2" label="Teléfono 2" type="tel" {...b('phone2')} />
-        <Input wrapperClassName="sm:col-span-4" label="Correo electrónico" type="email" {...b('email')} error={err.email} />
-        <Select wrapperClassName="sm:col-span-2" label="Avisos por" options={options(CONTACT_CHANNEL)} {...b('preferredChannel')} />
-        <Input wrapperClassName="sm:col-span-6" label="Dirección" {...b('address')} />
-        <Input wrapperClassName="sm:col-span-1" label="C.P." {...b('postalCode')} />
-        <Input wrapperClassName="sm:col-span-2" label="Población" {...b('city')} />
-        <Input wrapperClassName="sm:col-span-2" label="Provincia" {...b('province')} />
-        <Input wrapperClassName="sm:col-span-1" label="País" {...b('country')} />
-        <Textarea wrapperClassName="sm:col-span-6" label="Observaciones internas" rows={2} {...b('notes')} />
-        <div className="space-y-2 sm:col-span-6">
-          <Checkbox label="El cliente ha sido informado y acepta la política de privacidad (RGPD)." checked={!!f.values.privacyAccepted} onChange={(e) => f.set('privacyAccepted', e.target.checked)} />
-          <Checkbox label="Acepta recibir comunicaciones comerciales." checked={!!f.values.marketingConsent} onChange={(e) => f.set('marketingConsent', e.target.checked)} />
-          {client && <Checkbox label="Cliente activo" checked={!!f.values.active} onChange={(e) => f.set('active', e.target.checked)} />}
-        </div>
+        <Input label="Nombre y apellidos" required {...b('name')} error={err.name} autoFocus />
+        <Input label="Correo electrónico" type="email" {...b('email')} error={err.email} hint="Para enviarle los avisos de su reparación." />
+        <Input label="Centro o departamento" list="client-centers" {...b('center')} error={err.center} />
+        <datalist id="client-centers">
+          {centers.data?.map((c) => <option key={c} value={c} />)}
+        </datalist>
+        <Textarea label="Observaciones internas" rows={2} {...b('notes')} />
+        {client && <Checkbox label="Cliente activo" checked={!!f.values.active} onChange={(e) => f.set('active', e.target.checked)} />}
         <button type="submit" className="hidden" />
       </form>
     </Modal>
   );
 }
 
-/** Selector de cliente con búsqueda por nombre, teléfono, email o NIF. */
+/** Selector de cliente con búsqueda por nombre, correo o centro. */
 export function ClientPicker({ value, onChange, onCreate }: { value: Pick<Client, 'id' | 'name' | 'code'> | null; onChange: (c: Client | null) => void; onCreate?: () => void }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -182,7 +130,7 @@ export function ClientPicker({ value, onChange, onCreate }: { value: Pick<Client
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
       <input
         className="input pl-8"
-        placeholder="Buscar cliente por nombre, teléfono, email o NIF…"
+        placeholder="Buscar cliente por nombre, correo o centro…"
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -210,7 +158,7 @@ export function ClientPicker({ value, onChange, onCreate }: { value: Pick<Client
                   }}
                 >
                   <span className="font-medium">{c.name}</span> <span className="text-xs text-slate-500">{c.code}</span>
-                  <span className="block text-xs text-slate-500">{[c.taxId, c.phone, c.email].filter(Boolean).join(' · ')}</span>
+                  <span className="block text-xs text-slate-500">{[c.center, c.email].filter(Boolean).join(' · ')}</span>
                 </button>
               ))}
               {!res.data?.items.length && <p className="p-3 text-sm text-slate-500">No se encontraron clientes.</p>}

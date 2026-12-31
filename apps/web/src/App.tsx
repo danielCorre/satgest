@@ -1,13 +1,10 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, ScrollRestoration, useLocation, useParams } from 'react-router';
+import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, ScrollRestoration, useLocation } from 'react-router';
 import { Button, EmptyState, Loading } from '@/components/ui';
-import { PortalLayout } from '@/layouts/PortalLayout';
 import { StaffLayout } from '@/layouts/StaffLayout';
 import { ShieldX } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { AuditPage } from '@/pages/admin/Audit';
-import { IntakeLinksPage } from '@/pages/intake/IntakeLinks';
-import { IntakePage } from '@/pages/public/Intake';
 import { SettingsPage } from '@/pages/admin/Settings';
 import { UsersPage } from '@/pages/admin/Users';
 import { ForgotPasswordPage, LoginPage } from '@/pages/auth/Login';
@@ -19,8 +16,7 @@ import { CommunicationsPage } from '@/pages/misc/Communications';
 import { ProfilePage } from '@/pages/misc/Profile';
 import { ReportsPage } from '@/pages/misc/Reports';
 import { WarrantiesPage } from '@/pages/misc/Warranties';
-import { PortalDevices, PortalHome, PortalQuotes, PortalTicketDetail, PortalTickets } from '@/pages/portal/Portal';
-import { QrDeviceRedirect, QrTicketRedirect, TrackingPage } from '@/pages/public/Tracking';
+import { QrDeviceRedirect, QrTicketRedirect } from '@/pages/public/QrRedirect';
 import { QuoteDetailPage, QuotesPage } from '@/pages/quotes/Quotes';
 import { NewTicketPage } from '@/pages/tickets/NewTicket';
 import { TicketDetailPage } from '@/pages/tickets/TicketDetail';
@@ -54,18 +50,7 @@ function StaffGuard() {
   const loc = useLocation();
   if (loading) return <FullPageLoading />;
   if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
-  if (user.role === 'CLIENTE') return <Navigate to="/portal" replace />;
   return <StaffLayout />;
-}
-
-/** Portal del cliente: exige sesión de un usuario con rol cliente. */
-function ClientGuard() {
-  const { user, loading } = useAuth();
-  const loc = useLocation();
-  if (loading) return <FullPageLoading />;
-  if (!user) return <Navigate to="/login" replace state={{ from: loc.pathname + loc.search }} />;
-  if (user.role !== 'CLIENTE') return <Navigate to="/" replace />;
-  return <PortalLayout />;
 }
 
 /** Comprueba permisos en la interfaz (las reglas de Firestore vuelven a validarlos en cada lectura y escritura). */
@@ -121,11 +106,6 @@ function StaffHome() {
   return <Navigate to="/tickets" replace />;
 }
 
-function RedirectWithParam({ to }: { to: (id: string) => string }) {
-  const { id = '' } = useParams();
-  return <Navigate to={to(id)} replace />;
-}
-
 const router = createBrowserRouter([
   {
     element: <Root />,
@@ -135,26 +115,8 @@ const router = createBrowserRouter([
       { path: '/recuperar', element: <ForgotPasswordPage /> },
       { path: '/accion', element: <ActionPage /> },
       { path: '/instalacion', element: <SetupPage /> },
-      { path: '/seguimiento', element: <TrackingPage /> },
-      { path: '/entrada/:token', element: <IntakePage /> },
       { path: '/t/:number', element: <QrTicketRedirect /> },
       { path: '/d/:id', element: <QrDeviceRedirect /> },
-
-      // ── Portal del cliente ──
-      {
-        path: '/portal',
-        element: <ClientGuard />,
-        children: [
-          { index: true, element: <PortalHome /> },
-          { path: 'reparaciones', element: <PortalTickets /> },
-          { path: 'reparaciones/:id', element: <PortalTicketDetail /> },
-          { path: 'tickets/:id', element: <RedirectWithParam to={(id) => `/portal/reparaciones/${id}`} /> },
-          { path: 'presupuestos', element: <PortalQuotes /> },
-          { path: 'equipos', element: <PortalDevices /> },
-          { path: 'perfil', element: <ProfilePage /> },
-          { path: '*', element: <NotFound /> },
-        ],
-      },
 
       // ── Personal ──
       {
@@ -175,7 +137,6 @@ const router = createBrowserRouter([
           { path: 'presupuestos/:id', element: <Perm any={['quotes.view']}><QuoteDetailPage /></Perm> },
           { path: 'comunicaciones', element: <Perm any={['communications.view']}><CommunicationsPage /></Perm> },
           { path: 'informes', element: <Perm any={['reports.view']}><ReportsPage /></Perm> },
-          { path: 'entrada-web', element: <Perm any={['intake.manage']}><IntakeLinksPage /></Perm> },
           { path: 'admin/usuarios', element: <Perm any={['users.manage']}><UsersPage /></Perm> },
           { path: 'admin/configuracion', element: <Perm any={['settings.manage', 'templates.manage']}><SettingsPage /></Perm> },
           { path: 'admin/auditoria', element: <Perm any={['audit.view', 'backups.manage']}><AuditPage /></Perm> },

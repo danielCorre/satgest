@@ -10,11 +10,9 @@ rules_version = '2';
 //    activo y con la sesión no anulada desde administración (revokedAt).
 //  · Técnicos: solo ven y modifican los tickets asignados a ellos o sin asignar, y
 //    solo leen el código de acceso de los equipos que tienen asignados.
-//  · Clientes del portal: solo sus proyecciones (portalClients, portalDevices,
-//    portalQuotes, tracking con su clientId) y sus archivos marcados como visibles.
-//  · Sin sesión: datos públicos de la empresa, seguimiento con número + código
-//    (el identificador del documento es secreto), formulario web de entrada y la
-//    bandeja de entrada (mensajes y respuestas a presupuestos) con validación.
+//  · Solo el personal entra en la aplicación: no hay portal de clientes, consulta
+//    pública ni formularios de entrada. Sin sesión solo se lee public/company
+//    (nombre y logotipo de la entidad para la pantalla de acceso).
 //  · Auditoría: solo se añade; nadie puede modificarla ni borrarla.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -39,14 +37,10 @@ service cloud.firestore {
     function isStaff() { return activeUser() && role() in ['ADMIN', 'RECEPCION', 'TECNICO', 'RESPONSABLE_TECNICO']; }
     function isAdmin() { return activeUser() && role() == 'ADMIN'; }
     function isTech() { return activeUser() && role() == 'TECNICO'; }
-    /** Recepción, responsables técnicos y administración (procesan la bandeja y las tareas automáticas). */
+    /** Recepción, responsables técnicos y administración (también ejecutan las tareas automáticas). */
     function isManager() { return activeUser() && role() in ['ADMIN', 'RECEPCION', 'RESPONSABLE_TECNICO']; }
-    function isClient() { return activeUser() && role() == 'CLIENTE' && profile().get('clientId', null) != null; }
-    function myClientId() { return profile().clientId; }
 
     function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
-    function isStr(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
-    function optStr(v, max) { return v == null || (v is string && v.size() <= max); }
 
     // ── Configuración y datos públicos ──
 
@@ -94,8 +88,6 @@ service cloud.firestore {
       allow list: if isStaff();
 
       allow create: if isAdmin()
-        // Recepción da de alta usuarios del portal de clientes.
-        || (activeUser() && role() == 'RECEPCION' && request.resource.data.role == 'CLIENTE')
         // Primer administrador, en el mismo lote que reserva la instalación.
         || (signedIn() && uid() == userId
             && request.resource.data.role == 'ADMIN'
@@ -104,12 +96,10 @@ service cloud.firestore {
             && getAfter(/databases/$(database)/documents/meta/setup).data.adminUid == userId);
 
       allow update: if isAdmin()
-        || (activeUser() && role() == 'RECEPCION' && resource.data.role == 'CLIENTE' && request.resource.data.role == 'CLIENTE'
-            && changes().hasOnly(['active', 'updatedAt', 'revokedAt', 'name', 'phone']))
         // Cada persona puede cambiar sus datos básicos, su cronómetro y su último acceso, y cerrar
         // sus propias sesiones (nunca deshacer un cierre de sesiones hecho por administración).
         || (activeUser() && uid() == userId
-            && changes().hasOnly(['name', 'phone', 'updatedAt', 'lastLoginAt', 'timer', 'mustChangePassword', 'passwordChangedAt', 'privacyAcceptedAt', 'revokedAt'])
+            && changes().hasOnly(['name', 'phone', 'updatedAt', 'lastLoginAt', 'timer', 'mustChangePassword', 'passwordChangedAt', 'revokedAt'])
             && (!changes().hasAny(['revokedAt']) || (request.resource.data.revokedAt is int && request.resource.data.revokedAt * 1000 >= request.time.toMillis() - 60000)));
 
       allow delete: if false;
@@ -134,17 +124,6 @@ service cloud.firestore {
       allow write: if isManager();
     }
 
-    /** Lo que ve el cliente de su propia ficha; solo puede cambiar sus preferencias. */
-    match /portalClients/{id} {
-      allow get: if isStaff() || (isClient() && myClientId() == id);
-      allow list: if isStaff();
-      allow create, delete: if isManager();
-      allow update: if isManager()
-        || (isClient() && myClientId() == id && changes().hasOnly(['preferredChannel', 'marketingConsent', 'updatedAt'])
-            && request.resource.data.preferredChannel in ['EMAIL', 'WHATSAPP', 'AMBOS', 'NINGUNO']
-            && request.resource.data.marketingConsent is bool);
-    }
-
     match /devices/{id} {
       allow read: if isStaff();
       allow create: if isManager();
@@ -154,11 +133,6 @@ service cloud.firestore {
     match /deviceIndex/{shard} {
       allow read: if isStaff();
       allow write: if isStaff();
-    }
-    match /portalDevices/{id} {
-      allow read: if isStaff() || (isClient() && resource.data.clientId == myClientId());
-      allow create, update: if isStaff();
-      allow delete: if isAdmin();
     }
 
     // ── Tickets ──
@@ -210,31 +184,6 @@ service cloud.firestore {
             && (resource.data.assignedTechId == null || resource.data.assignedTechId == uid()));
     }
 
-    /**
-     * Seguimiento público de un ticket. El identificador (número + código del resguardo) es
-     * secreto: quien lo conoce puede leer el documento; nadie puede listarlos salvo el personal
-     * y cada cliente los suyos.
-     */
-    match /tracking/{tid} {
-      allow get: if true;
-      allow list: if isStaff() || (isClient() && resource.data.clientId == myClientId());
-      allow write: if isStaff();
-
-      match /messages/{mid} {
-        allow read: if true;
-        allow create: if isStaff()
-          || (request.resource.data.fromClient == true
-              && isStr(request.resource.data.body, 1, 3000)
-              && request.resource.data.author == null
-              && request.resource.data.readAt == null
-              && (request.resource.data.uid == null || (signedIn() && request.resource.data.uid == uid()))
-              && request.resource.data.keys().hasOnly(['fromClient', 'body', 'author', 'uid', 'readAt', 'createdAt'])
-              && get(/databases/$(database)/documents/tracking/$(tid)).data.get('anonymized', false) == false
-              && get(/databases/$(database)/documents/tracking/$(tid)).data.ticketId is string);
-        allow update, delete: if isStaff();
-      }
-    }
-
     // ── Presupuestos ──
 
     // El técnico prepara borradores; enviarlos o registrar la respuesta es de recepción o responsables.
@@ -248,110 +197,14 @@ service cloud.firestore {
       allow read: if isStaff();
       allow write: if isStaff();
     }
-    match /portalQuotes/{id} {
-      allow read: if isStaff() || (isClient() && resource.data.clientId == myClientId());
-      allow create, update: if isManager();
-      // Guardar un borrador quita su proyección (que aún no existe).
-      allow delete: if isManager() || (isStaff() && resource == null);
-    }
-
-    // ── Bandeja de entrada: lo que envían los clientes, lo procesa el personal ──
-
-    function trackingDoc(tid) { return get(/databases/$(database)/documents/tracking/$(tid)).data; }
-    function portalQuote(qid) { return get(/databases/$(database)/documents/portalQuotes/$(qid)).data; }
-
-    /** El presupuesto admite respuesta: pendiente y dentro de su validez (portal o enlace de seguimiento). */
-    function quoteOpen(d) {
-      return d.channel == 'PORTAL'
-        ? (isClient() && d.uid == uid() && portalQuote(d.quoteId).clientId == myClientId()
-            && portalQuote(d.quoteId).pending == true && portalQuote(d.quoteId).validEnd > request.time)
-        : (d.channel == 'ENLACE_PUBLICO' && d.trackingId is string && trackingDoc(d.trackingId).pendingQuotes[d.quoteId] > request.time);
-    }
-
-    match /inbox/{id} {
-      // Se puede consultar un elemento concreto (p. ej. «respuesta enviada, pendiente de registrar»).
-      allow get: if true;
-      allow list, delete: if isManager();
-      allow update: if false;
-      allow create: if (
-          // Mensaje del cliente: el mensaje existe en el hilo del mismo ticket.
-          (request.resource.data.type == 'MESSAGE'
-            && id == 'msg_' + request.resource.data.messageId
-            && isStr(request.resource.data.body, 1, 3000)
-            && existsAfter(/databases/$(database)/documents/tracking/$(request.resource.data.trackingId)/messages/$(request.resource.data.messageId))
-            && trackingDoc(request.resource.data.trackingId).ticketId == request.resource.data.ticketId
-            && request.resource.data.keys().hasOnly(['type', 'trackingId', 'ticketId', 'messageId', 'body', 'uid', 'createdAt']))
-          // Aceptación o rechazo de un presupuesto (una sola respuesta por presupuesto).
-          || (request.resource.data.type == 'DECISION'
-            && id == 'decision_' + request.resource.data.quoteId
-            && request.resource.data.decision in ['APROBADO', 'RECHAZADO']
-            && isStr(request.resource.data.name, 1, 150)
-            && optStr(request.resource.data.comment, 2000)
-            && optStr(request.resource.data.userAgent, 300)
-            && quoteOpen(request.resource.data)
-            && request.resource.data.keys().hasOnly(['type', 'quoteId', 'trackingId', 'clientId', 'uid', 'decision', 'name', 'comment', 'channel', 'userAgent', 'createdAt']))
-          // Primera visualización del presupuesto por el cliente.
-          || (request.resource.data.type == 'VIEW'
-            && id == 'view_' + request.resource.data.quoteId
-            && optStr(request.resource.data.userAgent, 300)
-            && quoteOpen(request.resource.data)
-            && request.resource.data.keys().hasOnly(['type', 'quoteId', 'trackingId', 'clientId', 'uid', 'channel', 'userAgent', 'createdAt']))
-          // Aceptación de la privacidad y preferencias de contacto desde el portal.
-          || (request.resource.data.type == 'PRIVACY' && isClient() && id == 'privacy_' + uid()
-            && request.resource.data.uid == uid() && request.resource.data.clientId == myClientId()
-            && request.resource.data.keys().hasOnly(['type', 'clientId', 'uid', 'at', 'createdAt']))
-          || (request.resource.data.type == 'PREFERENCES' && isClient()
-            && request.resource.data.uid == uid() && request.resource.data.clientId == myClientId()
-            && request.resource.data.changes.keys().hasOnly(['preferredChannel', 'marketingConsent'])
-            && request.resource.data.keys().hasOnly(['type', 'clientId', 'uid', 'changes', 'createdAt'])));
-    }
-
-    // ── Formulario web de entrada ──
-
-    match /intakeLinks/{id} {
-      allow read, write: if isStaff();
-    }
-    match /intakeForms/{token} {
-      allow get: if true;
-      allow list, write: if isStaff();
-    }
-
-    /** Solicitud enviada desde un enlace activo y vigente. El código (id) solo lo conoce quien la envía. */
-    match /submissions/{code} {
-      allow get: if true;
-      allow list, update, delete: if isManager();
-      allow create: if code.size() >= 20
-        && request.resource.data.status == 'PENDIENTE'
-        && request.resource.data.acceptPrivacy == true
-        && isStr(request.resource.data.token, 10, 64)
-        && get(/databases/$(database)/documents/intakeForms/$(request.resource.data.token)).data.active == true
-        && (get(/databases/$(database)/documents/intakeForms/$(request.resource.data.token)).data.expiresAt == null
-            || get(/databases/$(database)/documents/intakeForms/$(request.resource.data.token)).data.expiresAt > request.time)
-        && isStr(request.resource.data.name, 1, 150)
-        && isStr(request.resource.data.phone, 6, 25)
-        && optStr(request.resource.data.email, 200)
-        && isStr(request.resource.data.categoryId, 1, 40)
-        && isStr(request.resource.data.brand, 1, 80)
-        && optStr(request.resource.data.model, 120)
-        && optStr(request.resource.data.serialNumber, 100)
-        && isStr(request.resource.data.problemDescription, 10, 5000)
-        && optStr(request.resource.data.accessories, 500)
-        && optStr(request.resource.data.userAgent, 300)
-        && request.resource.data.keys().hasOnly(['token', 'status', 'name', 'phone', 'email', 'categoryId', 'brand', 'model', 'serialNumber', 'problemDescription', 'accessories', 'acceptPrivacy', 'userAgent', 'createdAt']);
-    }
 
     // ── Archivos (fotos, firmas, documentos) ──
 
     match /files/{fid} {
-      allow get: if isStaff() || (isClient() && resource.data.isPublic == true && resource.data.clientId == myClientId());
-      allow list: if isStaff();
-      allow create, update, delete: if isStaff();
+      allow read, create, update, delete: if isStaff();
 
       match /chunks/{n} {
-        allow get: if isStaff()
-          || (isClient() && resource.data.isPublic == true && get(/databases/$(database)/documents/files/$(fid)).data.clientId == myClientId());
-        allow list: if isStaff();
-        allow create, update, delete: if isStaff();
+        allow read, create, update, delete: if isStaff();
       }
     }
 

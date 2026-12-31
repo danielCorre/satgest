@@ -27,21 +27,9 @@ import {
   type QuoteDoc,
 } from './quotes-core';
 
-/** Propone líneas a partir del trabajo registrado en el ticket (materiales usados y horas dedicadas). */
-export async function linesFromTicket(ctx: Ctx, t: TicketDoc): Promise<LineInput[]> {
-  const company = await getCompany(ctx);
-  const lines: LineInput[] = t.materials.map((m) => ({ type: 'REPUESTO', description: m.description, quantity: m.quantity, unitPrice: m.unitPrice, discountPct: 0, taxRate: company.defaultTaxRate }));
-  const minutes = t.timeEntries.filter((e) => e.endedAt).reduce((s, e) => s + e.minutes, 0);
-  const hours = Math.max(0.25, Math.ceil((minutes / 60) * 4) / 4); // fracciones de 15 min
-  lines.unshift({
-    type: 'MANO_OBRA',
-    description: `Mano de obra técnica · ${t.device.brand} ${t.device.model}`,
-    quantity: minutes ? hours : 1,
-    unitPrice: company.hourlyRate,
-    discountPct: 0,
-    taxRate: company.defaultTaxRate,
-  });
-  return lines;
+/** Propone líneas a partir de los materiales usados en el ticket (al precio registrado). */
+export function linesFromTicket(t: TicketDoc): LineInput[] {
+  return t.materials.map((m) => ({ type: 'REPUESTO', description: m.description, quantity: m.quantity, unitPrice: m.unitPrice, discountPct: 0 }));
 }
 
 /** Copia el estado del presupuesto en la ficha del ticket (dentro de la misma escritura). */
@@ -53,13 +41,9 @@ export function syncTicketQuote(tk: TicketDoc, q: QuoteDoc) {
  * Registra la aceptación o rechazo del cliente con trazabilidad (fecha, nombre, canal, navegador)
  * y actualiza el ticket asociado.
  */
-export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInput, opts: { inboxRef?: ReturnType<typeof ref> } = {}) {
+export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInput) {
   const company = await getCompany(ctx);
   const result = await transact(ctx, async (t) => {
-    if (opts.inboxRef) {
-      const item = await t.get(opts.inboxRef);
-      if (!item.exists()) return null; // ya procesado en otra sesión
-    }
     const q = await loadQuote(ctx, quoteId, t);
     const ts = q.ticketId ? await t.get(doc(ctx.db, 'tickets', q.ticketId)) : null;
     if (!['ENVIADO', 'PENDIENTE_APROBACION'].includes(q.status)) throw conflict('El presupuesto ya ha sido respondido o no está pendiente de aprobación');
@@ -89,7 +73,6 @@ export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInpu
       saveTicket(t, ctx, tk);
     }
     saveQuote(t, ctx, q);
-    if (opts.inboxRef) t.delete(opts.inboxRef);
     return { q, tk, events };
   });
   if (!result) return null;
@@ -100,8 +83,8 @@ export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInpu
       if (tk) await notifyTicketClient(w, ctx, 'PRESUPUESTO_APROBADO', tk, undefined, q);
       else {
         const client = await getClient(ctx, q.clientId);
-        const { notifyClient, portalUserIds } = await import('./shared');
-        await notifyClient(w, ctx, 'PRESUPUESTO_APROBADO', { client, quote: q, portalUserIds: await portalUserIds(ctx, q.clientId) });
+        const { notifyClient } = await import('./shared');
+        await notifyClient(w, ctx, 'PRESUPUESTO_APROBADO', { client, quote: q });
       }
     }
     notifyUsers(
@@ -114,36 +97,6 @@ export async function decideQuote(ctx: Ctx, quoteId: string, input: DecisionInpu
     );
   });
   return q;
-}
-
-/** Marca el presupuesto como visualizado por el cliente (primer acceso). */
-export async function markQuoteViewed(ctx: Ctx, quoteId: string, meta: { channel: 'ENLACE_PUBLICO' | 'PORTAL'; userAgent?: string | null; inboxRef?: ReturnType<typeof ref>; at?: string }) {
-  const company = await getCompany(ctx);
-  const res = await transact(ctx, async (t) => {
-    if (meta.inboxRef) {
-      const item = await t.get(meta.inboxRef);
-      if (!item.exists()) return null;
-    }
-    const q = await loadQuote(ctx, quoteId, t);
-    const ts = q.ticketId ? await t.get(doc(ctx.db, 'tickets', q.ticketId)) : null;
-    if (meta.inboxRef) t.delete(meta.inboxRef);
-    if (q.status !== 'ENVIADO') return null;
-    q.status = 'PENDIENTE_APROBACION';
-    q.viewedAt = meta.at ?? nowIso();
-    addEvent(q, 'VISUALIZADO', { channel: meta.channel, userAgent: meta.userAgent ?? null });
-    let tk: TicketDoc | null = null;
-    if (ts?.exists()) {
-      tk = docToTicket(ts);
-      if (tk.status === 'PRESUPUESTO_ENVIADO') {
-        applyTransition(t, ctx, tk, 'PENDIENTE_APROBACION', { id: null, role: 'CLIENTE' }, { requireQualityControl: company.requireQualityControl, system: true, comment: 'El cliente ha consultado el presupuesto' });
-      }
-      syncTicketQuote(tk, q);
-      saveTicket(t, ctx, tk);
-    }
-    saveQuote(t, ctx, q);
-    return tk;
-  });
-  if (res) await batched(ctx, (w) => staffAfterTransition(w, ctx, res, null));
 }
 
 const listSchema = paginationSchema.extend({
@@ -223,8 +176,6 @@ export function registerQuotes(r: Router) {
         { header: 'Cliente', value: (x) => x.client.name, width: 30 },
         { header: 'Ticket', value: (x) => x.ticket?.number },
         { header: 'Estado', value: (x) => QUOTE_STATUS_LABELS[x.status] },
-        { header: 'Base imponible', value: (x) => x.taxBase, money: true },
-        { header: 'IVA', value: (x) => x.taxTotal, money: true },
         { header: 'Total', value: (x) => x.total, money: true },
         { header: 'Decisión', value: (x) => (x.decidedAt ? new Date(x.decidedAt) : null) },
       ], rows);
@@ -242,7 +193,7 @@ export function registerQuotes(r: Router) {
       if (!ticket) throw badRequest('Ticket no válido');
       if (ticket.clientId !== data.clientId) throw badRequest('El ticket pertenece a otro cliente');
     }
-    const lines = data.fromTicket && ticket && !data.lines.length ? await linesFromTicket(ctx, ticket) : data.lines;
+    const lines = data.fromTicket && ticket && !data.lines.length ? linesFromTicket(ticket) : data.lines;
     const { rows, header } = prepareLines(lines, data.globalDiscountPct);
     const validUntil = (data.validUntil ?? new Date(Date.now() + company.quoteValidityDays * DAY)).toISOString();
     const quote = await transact(ctx, async (t) => {
@@ -252,7 +203,6 @@ export function registerQuotes(r: Router) {
         client: { id: client.id, name: client.name, code: client.code },
         ticketId: tk?.id ?? null,
         ticket: tk ? { id: tk.id, number: tk.number } : null,
-        trackingId: tk?.trackingId ?? null,
         validUntil,
         notes: data.notes ?? null,
         conditions: data.conditions ?? null,
@@ -342,8 +292,8 @@ export function registerQuotes(r: Router) {
           await notifyTicketClient(w, ctx, 'PRESUPUESTO_ENVIADO', tk, undefined, q);
         } else {
           const client = await getClient(ctx, q.clientId);
-          const { notifyClient, portalUserIds } = await import('./shared');
-          await notifyClient(w, ctx, 'PRESUPUESTO_ENVIADO', { client, quote: q, portalUserIds: await portalUserIds(ctx, q.clientId) });
+          const { notifyClient } = await import('./shared');
+          await notifyClient(w, ctx, 'PRESUPUESTO_ENVIADO', { client, quote: q });
         }
       });
     }
@@ -395,13 +345,10 @@ export function registerQuotes(r: Router) {
         client: orig.client,
         ticketId: orig.ticketId,
         ticket: orig.ticket,
-        trackingId: orig.trackingId,
         validUntil: new Date(Date.now() + company.quoteValidityDays * DAY).toISOString(),
         globalDiscountPct: orig.globalDiscountPct,
         subtotal: orig.subtotal,
         discountTotal: orig.discountTotal,
-        taxBase: orig.taxBase,
-        taxTotal: orig.taxTotal,
         total: orig.total,
         notes: orig.notes,
         conditions: orig.conditions,

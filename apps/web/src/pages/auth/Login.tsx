@@ -8,9 +8,8 @@ import { useSetupStatus } from './Setup';
 
 /** Destino tras iniciar sesión: cambio de contraseña obligatorio, página solicitada o inicio según el rol. */
 function destination(u: SessionUser, from?: string) {
-  if (u.mustChangePassword) return u.role === 'CLIENTE' ? '/portal/perfil' : '/perfil';
-  const home = u.role === 'CLIENTE' ? '/portal' : u.permissions.includes('dashboard.view') ? '/' : '/tickets';
-  return from && (u.role === 'CLIENTE' ? from.startsWith('/portal') : !from.startsWith('/portal')) ? from : home;
+  if (u.mustChangePassword) return '/perfil';
+  return from || (u.permissions.includes('dashboard.view') ? '/' : '/tickets');
 }
 
 export function LoginPage() {
@@ -64,13 +63,6 @@ export function LoginPage() {
             ¿Ha olvidado su contraseña?
           </Link>
         </div>
-      </div>
-      <div className="card mt-4 p-4 text-sm">
-        <p className="font-medium">¿Tiene un equipo en reparación?</p>
-        <p className="mt-1 text-slate-500">Consulte su estado sin necesidad de cuenta con el número de reparación y el código de su resguardo.</p>
-        <Link to="/seguimiento" className="mt-2 inline-block link">
-          Consultar estado de una reparación →
-        </Link>
       </div>
     </PublicShell>
   );

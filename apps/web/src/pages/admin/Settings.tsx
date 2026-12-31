@@ -8,8 +8,7 @@ import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth';
 import { useAction, useUrlFilters } from '@/lib/hooks';
-import { MESSAGE_CHANNEL } from '@/lib/labels';
-import { useBranches, useCategories, useCompany, useDepartments, useSettings, useTaxRates, type Branch, type Category, type Department, type TaxRate } from '@/lib/queries';
+import { useBranches, useCategories, useCompany, useDepartments, useSettings, type Branch, type Category, type Department } from '@/lib/queries';
 
 type Tab = 'empresa' | 'taller' | 'presupuestos' | 'categorias' | 'organizacion' | 'notificaciones' | 'integraciones';
 
@@ -27,7 +26,7 @@ export function SettingsPage() {
         tabs={[
           { value: 'empresa', label: 'Empresa', hidden: !manage },
           { value: 'taller', label: 'Taller y documentos', hidden: !manage },
-          { value: 'presupuestos', label: 'Presupuestos e IVA', hidden: !manage },
+          { value: 'presupuestos', label: 'Presupuestos', hidden: !manage },
           { value: 'categorias', label: 'Tipos de equipo', hidden: !manage },
           { value: 'organizacion', label: 'Sucursales y departamentos', hidden: !manage },
           { value: 'notificaciones', label: 'Notificaciones', hidden: !can('templates.manage') && !manage },
@@ -48,22 +47,16 @@ export function SettingsPage() {
             { key: 'receptionConditions', label: 'Condiciones del resguardo de depósito', kind: 'long', span: 3 },
             { key: 'quoteConditions', label: 'Condiciones generales de presupuestos', kind: 'long', span: 3 },
             { key: 'deliveryConditions', label: 'Condiciones del documento de entrega', kind: 'long', span: 3 },
-            { key: 'privacyNotice', label: 'Información básica de protección de datos (RGPD)', kind: 'long', span: 3, hint: 'Se muestra al cliente al activar su acceso y en los documentos.' },
+            { key: 'privacyNotice', label: 'Información básica de protección de datos (RGPD)', kind: 'long', span: 3, hint: 'Se imprime en el resguardo de depósito y en los presupuestos.' },
           ]}
         />
       )}
       {tab === 'presupuestos' && (
-        <>
-          <SettingsForm
-            title="Presupuestos"
-            fields={[
-              { key: 'quoteValidityDays', label: 'Validez de presupuestos (días)', kind: 'num' },
-              { key: 'defaultTaxRate', label: 'IVA por defecto (%)', kind: 'num' },
-              { key: 'hourlyRate', label: 'Precio hora de mano de obra (€, sin IVA)', kind: 'num', hint: 'Se usa para proponer la mano de obra al crear un presupuesto' },
-            ]}
-          />
-          <TaxRatesCard />
-        </>
+        <SettingsForm
+          title="Presupuestos"
+          fields={[{ key: 'quoteValidityDays', label: 'Validez de presupuestos (días)', kind: 'num' }]}
+          note="Los presupuestos son internos: se expresan en importes sin impuestos."
+        />
       )}
       {tab === 'categorias' && <CategoriesCard />}
       {tab === 'organizacion' && (
@@ -76,12 +69,9 @@ export function SettingsPage() {
         <>
           {manage && (
             <SettingsForm
-              title="Canales de aviso al cliente"
-              fields={[
-                { key: 'notifyByEmail', label: 'Preparar avisos por correo electrónico', kind: 'bool', span: 3 },
-                { key: 'notifyByWhatsapp', label: 'Preparar avisos por WhatsApp', kind: 'bool', span: 3 },
-              ]}
-              note="Los avisos quedan en Comunicaciones, listos para enviar con un clic desde el correo o WhatsApp del servicio técnico. Cada cliente puede además elegir su canal preferido y desactivar los avisos desde su ficha o su portal."
+              title="Avisos al cliente"
+              fields={[{ key: 'notifyByEmail', label: 'Preparar avisos por correo electrónico', kind: 'bool', span: 3 }]}
+              note="Los avisos quedan en «Comunicaciones», listos para enviar con un clic desde el correo del servicio técnico. Solo se preparan para clientes con correo en su ficha."
             />
           )}
           {can('templates.manage') && <TemplatesCard />}
@@ -250,52 +240,6 @@ function CompanyTab() {
         <p className="mt-2 text-xs text-slate-500">PNG o JPG con fondo blanco o transparente. Se imprime en todos los documentos PDF.</p>
       </Card>
     </div>
-  );
-}
-
-// ───────────────────────── Tipos de IVA ─────────────────────────
-
-function TaxRatesCard() {
-  const rates = useTaxRates();
-  const [editing, setEditing] = useState<TaxRate | 'new' | null>(null);
-  return (
-    <Card
-      title="Tipos de IVA"
-      bodyClassName="p-0"
-      actions={
-        <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>
-          Añadir
-        </Button>
-      }
-    >
-      <DataTable
-        rows={rates.data}
-        loading={rates.isLoading}
-        rowKey={(r) => r.id}
-        onRowClick={setEditing}
-        columns={[
-          { header: 'Nombre', cell: (r) => r.name },
-          { header: 'Tipo', align: 'right', cell: (r) => `${r.rate} %` },
-          { header: '', cell: (r) => <span className="flex gap-1">{r.isDefault && <Badge tone="blue">Por defecto</Badge>}{!r.active && <Badge>Inactivo</Badge>}</span> },
-        ]}
-      />
-      {editing && (
-        <SimpleEntityModal
-          title={editing === 'new' ? 'Nuevo tipo de IVA' : `Editar ${editing.name}`}
-          path="/settings/tax-rates"
-          id={editing === 'new' ? null : editing.id}
-          invalidate={['tax-rates']}
-          initial={editing === 'new' ? { name: '', rate: '', isDefault: false, active: true } : { name: editing.name, rate: String(editing.rate), isDefault: editing.isDefault, active: editing.active }}
-          fields={[
-            { key: 'name', label: 'Nombre', kind: 'req' },
-            { key: 'rate', label: 'Porcentaje', kind: 'num' },
-            { key: 'isDefault', label: 'Tipo por defecto', kind: 'bool' },
-            { key: 'active', label: 'Activo', kind: 'bool' },
-          ]}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </Card>
   );
 }
 
@@ -531,7 +475,7 @@ interface Template {
   id: string;
   event: string;
   eventLabel: string;
-  channel: 'EMAIL' | 'WHATSAPP';
+  channel: 'EMAIL';
   subject: string | null;
   body: string;
   active: boolean;
@@ -553,7 +497,6 @@ function TemplatesCard() {
           onRowClick={setEditing}
           columns={[
             { header: 'Evento', cell: (t) => <span className="font-medium">{t.eventLabel}</span> },
-            { header: 'Canal', cell: (t) => MESSAGE_CHANNEL[t.channel] },
             { header: 'Asunto / contenido', cell: (t) => <span className="line-clamp-1 max-w-md text-xs text-slate-600">{t.subject ?? t.body}</span> },
             { header: 'Estado', cell: (t) => (t.active ? <Badge tone="green">Activa</Badge> : <Badge>Desactivada</Badge>) },
           ]}
@@ -590,7 +533,7 @@ function TemplateModal({ t, variables, onClose }: { t: Template; variables: stri
       open
       onClose={onClose}
       size="xl"
-      title={`${t.eventLabel} · ${MESSAGE_CHANNEL[t.channel]}`}
+      title={t.eventLabel}
       footer={
         <>
           <Button
@@ -612,7 +555,7 @@ function TemplateModal({ t, variables, onClose }: { t: Template; variables: stri
     >
       <div className="grid gap-4 lg:grid-cols-[1fr_220px]">
         <div className="grid content-start gap-3">
-          {t.channel === 'EMAIL' && <Input label="Asunto" value={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} error={save.fieldErrors.subject} />}
+          <Input label="Asunto" value={v.subject} onChange={(e) => setV({ ...v, subject: e.target.value })} error={save.fieldErrors.subject} />
           <Textarea ref={bodyRef} label="Mensaje" rows={12} value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} error={save.fieldErrors.body} />
           <Checkbox label="Plantilla activa (si se desactiva, no se envía este aviso por este canal)" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} />
         </div>
@@ -676,13 +619,12 @@ function IntegrationsTab() {
           ]}
         />
         <IntegrationCard
-          title="Correo electrónico y WhatsApp a clientes"
+          title="Correo electrónico a clientes"
           ok
           status="Envío manual"
           lines={[
-            ['Funcionamiento', 'Los avisos se preparan en «Comunicaciones» con el texto de la plantilla; se envían con un clic desde su correo o WhatsApp y se marcan como enviados.'],
+            ['Funcionamiento', 'Los avisos se preparan en «Comunicaciones» con el texto de la plantilla; se envían con un clic desde su correo y se marcan como enviados.'],
             ['Avisos por correo', settings.data?.notifyByEmail ? 'Activados' : 'Desactivados'],
-            ['Avisos por WhatsApp', settings.data?.notifyByWhatsapp ? 'Activados' : 'Desactivados'],
           ]}
         />
         <IntegrationCard
@@ -690,7 +632,7 @@ function IntegrationsTab() {
           ok
           status="Firebase Authentication"
           lines={[
-            ['Alta y contraseñas', 'Firebase envía el enlace para elegir la contraseña (personal y clientes del portal).'],
+            ['Alta y contraseñas', 'Firebase envía al personal el enlace para elegir la contraseña.'],
             ['Remitente y texto', 'Consola de Firebase → Authentication → Plantillas.'],
           ]}
         />

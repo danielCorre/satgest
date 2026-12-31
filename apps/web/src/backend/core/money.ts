@@ -1,31 +1,20 @@
 /**
  * Cálculo de importes en céntimos enteros (sin errores de coma flotante).
  * - Descuento por línea y descuento global (%).
- * - Base por línea redondeada al céntimo, IVA calculado por tipo sobre la suma de bases
- *   (criterio habitual para el desglose por tipo impositivo).
+ * - Base por línea redondeada al céntimo. Los presupuestos son internos y no llevan impuestos.
  */
 
 export interface LineInput {
   quantity: number;
   unitPrice: number;
   discountPct?: number;
-  taxRate: number;
-}
-
-export interface TaxBreakdown {
-  rate: number;
-  base: number;
-  tax: number;
 }
 
 export interface Totals {
   lines: { lineBase: number }[];
   subtotal: number;
   discountTotal: number;
-  taxBase: number;
-  taxTotal: number;
   total: number;
-  breakdown: TaxBreakdown[];
 }
 
 /** División entera con redondeo "half away from zero". */
@@ -42,7 +31,7 @@ export function calculateTotals(lines: LineInput[], globalDiscountPct = 0): Tota
   const g100 = Math.round(globalDiscountPct * 100);
   let subtotal = 0;
   let discountTotal = 0;
-  const byRate = new Map<number, number>();
+  let total = 0;
   const out: { lineBase: number }[] = [];
 
   for (const l of lines) {
@@ -53,33 +42,13 @@ export function calculateTotals(lines: LineInput[], globalDiscountPct = 0): Tota
     const lineDisc = divRound(gross * d100, 10000);
     const lineBase = gross - lineDisc;
     const globalDisc = divRound(lineBase * g100, 10000);
-    const net = lineBase - globalDisc;
     subtotal += gross;
     discountTotal += lineDisc + globalDisc;
-    const rate100 = Math.round(l.taxRate * 100);
-    byRate.set(rate100, (byRate.get(rate100) ?? 0) + net);
+    total += lineBase - globalDisc;
     out.push({ lineBase: fromCents(lineBase) });
   }
 
-  const breakdown: TaxBreakdown[] = [];
-  let taxBase = 0;
-  let taxTotal = 0;
-  for (const [rate100, base] of [...byRate.entries()].sort((a, b) => b[0] - a[0])) {
-    const tax = divRound(base * rate100, 10000);
-    taxBase += base;
-    taxTotal += tax;
-    breakdown.push({ rate: rate100 / 100, base: fromCents(base), tax: fromCents(tax) });
-  }
-
-  return {
-    lines: out,
-    subtotal: fromCents(subtotal),
-    discountTotal: fromCents(discountTotal),
-    taxBase: fromCents(taxBase),
-    taxTotal: fromCents(taxTotal),
-    total: fromCents(taxBase + taxTotal),
-    breakdown,
-  };
+  return { lines: out, subtotal: fromCents(subtotal), discountTotal: fromCents(discountTotal), total: fromCents(total) };
 }
 
 export function formatEUR(value: number | { toNumber(): number } | null | undefined): string {

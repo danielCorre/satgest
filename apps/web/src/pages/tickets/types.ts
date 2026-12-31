@@ -25,7 +25,6 @@ export interface TicketDetail {
   canViewAccessCode: boolean;
   internalNotes: string | null;
   publicNotes: string | null;
-  trackingCode: string;
   receivedAt: string;
   estimatedDate: string | null;
   diagnosedAt: string | null;
@@ -36,16 +35,14 @@ export interface TicketDetail {
   dataBackupRequested: boolean;
   isWarranty: boolean;
   deliveredToName: string | null;
-  deliveredToDocument: string | null;
   deliveryNotes: string | null;
   qcAt: string | null;
   qcNotes: string | null;
   overdue: boolean;
   requireQualityControl: boolean;
   allowedTransitions: Transition[];
-  unreadClientMessages: number;
   totals: { minutes: number; materialsPrice: number };
-  client: { id: string; code: string; name: string; phone: string | null; email: string | null; taxId: string | null; preferredChannel: string; anonymizedAt: string | null };
+  client: { id: string; code: string; name: string; email: string | null; center: string | null; anonymizedAt: string | null };
   device: {
     id: string;
     brand: string;
@@ -87,9 +84,7 @@ export interface TicketDetail {
     addedBy: { name: string } | null;
   }[];
   attachments: Attachment[];
-  messages: { id: string; fromClient: boolean; body: string; readAt: string | null; createdAt: string; author: { id: string; name: string } | null }[];
   quotes: { id: string; number: string; status: string; total: number; issueDate: string; validUntil: string }[];
   warranty: { id: string; startDate: string; endDate: string; status: string; terms: string | null } | null;
   warrantyClaim: { id: string; endDate: string; ticket: { id: string; number: string } } | null;
-  intakeLink: { id: string; name: string } | null;
 }

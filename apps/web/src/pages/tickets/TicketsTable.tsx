@@ -18,11 +18,10 @@ export interface TicketRow {
   isWarranty: boolean;
   acceptedAt: string | null;
   overdue: boolean;
-  client: { id: string; name: string; code: string; phone: string | null };
+  client: { id: string; name: string; code: string; center: string | null };
   device: { id: string; brand: string; model: string; serialNumber: string | null; category: { name: string } };
   assignedTech: { id: string; name: string; color: string | null } | null;
   branch: { id: string; name: string } | null;
-  intakeLink?: { id: string; name: string } | null;
 }
 
 export function TicketsTable({ rows, loading, hideClient }: { rows: TicketRow[] | undefined; loading?: boolean; hideClient?: boolean }) {
@@ -41,13 +40,6 @@ export function TicketsTable({ rows, loading, hideClient }: { rows: TicketRow[] 
             <div>
               <p className="flex items-center gap-1.5 font-semibold text-action-700">
                 {r.number}
-                {r.intakeLink && (
-                  <span title={`Formulario web: ${r.intakeLink.name}`}>
-                    <Badge tone="violet" className="font-normal">
-                      Web
-                    </Badge>
-                  </span>
-                )}
               </p>
               <p className="text-xs text-slate-500">{fmtDate(r.receivedAt)}</p>
             </div>
@@ -61,7 +53,7 @@ export function TicketsTable({ rows, loading, hideClient }: { rows: TicketRow[] 
                 cell: (r: TicketRow) => (
                   <div>
                     <p className="font-medium text-slate-800">{r.client.name}</p>
-                    <p className="text-xs text-slate-500">{r.client.phone}</p>
+                    <p className="text-xs text-slate-500">{r.client.center}</p>
                   </div>
                 ),
               },

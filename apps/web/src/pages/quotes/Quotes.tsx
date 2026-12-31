@@ -11,7 +11,6 @@ import { useAuth } from '@/lib/auth';
 import { fmtDate, fmtDateTime, fmtMoney, fmtQty, toInputDate } from '@/lib/format';
 import { useAction, useUrlFilters, useOpenDocument } from '@/lib/hooks';
 import { DECISION_CHANNEL, LINE_TYPE, QUOTE_EVENT, QUOTE_STATUS, QUOTE_STATUS_TONE, options } from '@/lib/labels';
-import { useSettings } from '@/lib/queries';
 
 interface QuoteRow {
   id: string;
@@ -20,7 +19,6 @@ interface QuoteRow {
   issueDate: string;
   validUntil: string;
   total: number;
-  taxBase: number;
   client: { id: string; name: string; code: string };
   ticket: { id: string; number: string } | null;
   createdBy: { name: string };
@@ -151,13 +149,10 @@ interface QuoteDetail {
   globalDiscountPct: number;
   subtotal: number;
   discountTotal: number;
-  taxBase: number;
-  taxTotal: number;
   total: number;
   notes: string | null;
   conditions: string | null;
   sentAt: string | null;
-  viewedAt: string | null;
   decidedAt: string | null;
   decisionChannel: string | null;
   decisionName: string | null;
@@ -166,7 +161,7 @@ interface QuoteDetail {
   createdAt: string;
   client: Client;
   ticket: { id: string; number: string; status: string; device: { brand: string | null; model: string | null; serialNumber: string | null; category: { name: string } } } | null;
-  lines: { id: string; type: string; description: string; quantity: number; unitPrice: number; discountPct: number; taxRate: number; lineBase: number }[];
+  lines: { id: string; type: string; description: string; quantity: number; unitPrice: number; discountPct: number; lineBase: number }[];
   events: { id: string; type: string; channel: string | null; actorName: string | null; comment: string | null; ip: string | null; createdAt: string; user: { name: string } | null }[];
   createdBy: { id: string; name: string };
 }
@@ -177,7 +172,6 @@ export function QuoteDetailPage() {
   const { can } = useAuth();
   const navigate = useNavigate();
   const confirm = useConfirm();
-  const settings = useSettings();
   const q = useQuery({ queryKey: ['quote', id], queryFn: () => api.get<QuoteDetail>(`/quotes/${id}`) });
   const quote = q.data;
   const editable = quote?.status === 'BORRADOR' && can('quotes.create');
@@ -311,7 +305,6 @@ export function QuoteDetailPage() {
                     setLines(l);
                     markDirty();
                   }}
-                  defaultTax={settings.data?.defaultTaxRate ?? 21}
                 />
               </div>
             ) : (
@@ -349,10 +342,7 @@ export function QuoteDetailPage() {
                   totals={{
                     subtotal: quote.subtotal,
                     discount: quote.discountTotal,
-                    taxBase: quote.taxBase,
-                    taxTotal: quote.taxTotal,
                     total: quote.total,
-                    breakdown: breakdownOf(quote.lines, quote.globalDiscountPct),
                     lineBases: [],
                   }}
                 />
@@ -364,7 +354,7 @@ export function QuoteDetailPage() {
             {editable ? (
               <div className="grid gap-3">
                 <Textarea
-                  label="Observaciones (visibles para el cliente)"
+                  label="Observaciones (se imprimen en el presupuesto)"
                   rows={3}
                   value={meta.notes}
                   onChange={(e) => {
@@ -400,7 +390,7 @@ export function QuoteDetailPage() {
             <Link to={`/clientes/${quote.client.id}`} className="link font-medium">
               {quote.client.name}
             </Link>
-            <p className="text-sm text-slate-500">{[quote.client.taxId, quote.client.phone, quote.client.email].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm text-slate-500">{[quote.client.center, quote.client.email].filter(Boolean).join(' · ')}</p>
           </Card>
           {quote.ticket && (
             <Card title="Reparación">
@@ -419,7 +409,6 @@ export function QuoteDetailPage() {
                 ['Fecha de emisión', fmtDate(quote.issueDate)],
                 ['Válido hasta', <span className={expired && quote.status !== 'APROBADO' ? 'font-medium text-red-600' : ''}>{fmtDate(quote.validUntil)}</span>],
                 ['Enviado', quote.sentAt ? fmtDateTime(quote.sentAt) : 'No'],
-                ['Visto por el cliente', quote.viewedAt ? fmtDateTime(quote.viewedAt) : '—'],
               ]}
             />
           </Card>
@@ -463,11 +452,6 @@ export function QuoteDetailPage() {
   );
 }
 
-/** Desglose por tipo de IVA calculado a partir de las líneas guardadas (solo lectura). */
-function breakdownOf(lines: QuoteDetail['lines'], globalDiscountPct: number) {
-  return previewTotals(lines.map(toDraft), globalDiscountPct).breakdown;
-}
-
 function ReadOnlyLines({ lines }: { lines: QuoteDetail['lines'] }) {
   return (
     <DataTable
@@ -480,8 +464,7 @@ function ReadOnlyLines({ lines }: { lines: QuoteDetail['lines'] }) {
         { header: 'Cant.', align: 'right', cell: (l) => fmtQty(l.quantity) },
         { header: 'Precio', align: 'right', cell: (l) => fmtMoney(l.unitPrice) },
         { header: 'Dto.', align: 'right', cell: (l) => (l.discountPct ? `${l.discountPct} %` : '') },
-        { header: 'IVA', align: 'right', cell: (l) => `${l.taxRate} %` },
-        { header: 'Base', align: 'right', cell: (l) => <span className="font-medium">{fmtMoney(l.lineBase)}</span> },
+        { header: 'Importe', align: 'right', cell: (l) => <span className="font-medium">{fmtMoney(l.lineBase)}</span> },
       ]}
     />
   );
@@ -514,12 +497,12 @@ function SendQuoteModal({ open, onClose, quote }: { open: boolean; onClose: () =
       </p>
       <div className="mt-3">
         <Checkbox
-          label={quote.client.email ? `Notificar al cliente (${quote.client.email}) con el PDF adjunto` : 'Notificar al cliente (sin correo registrado: solo canales disponibles)'}
+          label={quote.client.email ? `Preparar el aviso por correo al cliente (${quote.client.email})` : 'Avisar al cliente (no tiene correo en su ficha)'}
           checked={sendEmail}
           onChange={(e) => setSendEmail(e.target.checked)}
         />
         <p className="mt-2 text-xs text-slate-500">
-          El cliente podrá aceptarlo o rechazarlo desde su portal o con el número de reparación y su código de seguimiento. Desmarque la opción si lo entrega en mano.
+          El aviso queda en «Comunicaciones», listo para enviarlo con el PDF. Cuando el cliente responda, registre su decisión con «Aceptado» o «Rechazado». Desmarque la opción si lo entrega en mano.
         </p>
       </div>
     </Modal>
@@ -530,7 +513,7 @@ function DecisionModal({ decision, onClose, quote }: { decision: null | 'APROBAD
   const toast = useToast();
   const [form, setForm] = useState({ channel: 'PRESENCIAL', name: '', comment: '' });
   useEffect(() => {
-    if (decision) setForm({ channel: 'PRESENCIAL', name: quote.client.contactPerson ?? quote.client.name, comment: '' });
+    if (decision) setForm({ channel: 'PRESENCIAL', name: quote.client.name, comment: '' });
   }, [decision, quote]);
   const decide = useAction(() => api.post(`/quotes/${quote.id}/decision`, { decision, ...form, comment: form.comment || null }), {
     invalidate: [['quote', quote.id], ['quotes'], ['ticket']],
@@ -558,7 +541,7 @@ function DecisionModal({ decision, onClose, quote }: { decision: null | 'APROBAD
     >
       <div className="grid gap-3">
         <p className="text-sm text-slate-600">
-          Use esta opción cuando el cliente comunique su decisión fuera del portal. Quedará registrado el canal, la persona y el usuario que lo anota.
+          Quedará registrado el canal, la persona que decide y el usuario que lo anota.
         </p>
         <Select label="Canal" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} options={['PRESENCIAL', 'TELEFONO', 'EMAIL'].map((v) => ({ value: v, label: DECISION_CHANNEL[v]! }))} />
         <Input label="Nombre de quien decide" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={decide.fieldErrors.name} />

@@ -12,10 +12,7 @@ export interface SessionUser {
   roleLabel: string;
   branchId: string | null;
   departmentId: string | null;
-  clientId: string | null;
   mustChangePassword: boolean;
-  /** Clientes: ha aceptado la información de privacidad del portal. */
-  privacyAccepted: boolean;
   permissions: string[];
 }
 
@@ -103,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = useCallback((...perms: string[]) => !!user && perms.some((p) => user.permissions.includes(p)), [user]);
 
   return (
-    <AuthCtx.Provider value={{ user, loading, login, logout, refresh, setUser, can, isStaff: !!user && user.role !== 'CLIENTE' }}>{children}</AuthCtx.Provider>
+    <AuthCtx.Provider value={{ user, loading, login, logout, refresh, setUser, can, isStaff: !!user }}>{children}</AuthCtx.Provider>
   );
 }
 

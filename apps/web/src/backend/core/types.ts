@@ -1,10 +1,8 @@
 /** Tipos de dominio (equivalentes a los enumerados del esquema anterior). */
-export const RoleValues = ["ADMIN", "RECEPCION", "TECNICO", "RESPONSABLE_TECNICO", "CLIENTE"] as const;
+export const RoleValues = ["ADMIN", "RECEPCION", "TECNICO", "RESPONSABLE_TECNICO"] as const;
 export type Role = (typeof RoleValues)[number];
 export const ClientTypeValues = ["PARTICULAR", "EMPRESA"] as const;
 export type ClientType = (typeof ClientTypeValues)[number];
-export const ContactChannelValues = ["EMAIL", "WHATSAPP", "AMBOS", "NINGUNO"] as const;
-export type ContactChannel = (typeof ContactChannelValues)[number];
 export const TicketStatusValues = ["RECIBIDO", "PENDIENTE_DIAGNOSTICO", "EN_DIAGNOSTICO", "PENDIENTE_PRESUPUESTO", "PRESUPUESTO_ENVIADO", "PENDIENTE_APROBACION", "PRESUPUESTO_APROBADO", "PENDIENTE_REPUESTOS", "EN_REPARACION", "EN_PRUEBAS", "REPARADO", "PENDIENTE_RECOGIDA", "ENTREGADO", "NO_REPARABLE", "CANCELADO"] as const;
 export type TicketStatus = (typeof TicketStatusValues)[number];
 export const TicketPriorityValues = ["BAJA", "NORMAL", "ALTA", "CRITICA"] as const;
@@ -25,11 +23,11 @@ export const LineTypeValues = ["MANO_OBRA", "REPUESTO", "MATERIAL", "DESPLAZAMIE
 export type LineType = (typeof LineTypeValues)[number];
 export const QuoteEventTypeValues = ["CREADO", "MODIFICADO", "ENVIADO", "VISUALIZADO", "APROBADO", "RECHAZADO", "CADUCADO", "REABIERTO", "PDF_DESCARGADO"] as const;
 export type QuoteEventType = (typeof QuoteEventTypeValues)[number];
-export const DecisionChannelValues = ["PORTAL", "ENLACE_PUBLICO", "PRESENCIAL", "TELEFONO", "EMAIL"] as const;
+export const DecisionChannelValues = ["PRESENCIAL", "TELEFONO", "EMAIL"] as const;
 export type DecisionChannel = (typeof DecisionChannelValues)[number];
-export const NotificationEventValues = ["EQUIPO_REGISTRADO", "TICKET_ABIERTO", "SOLICITUD_RECIBIDA", "DIAGNOSTICO_COMPLETADO", "PRESUPUESTO_ENVIADO", "PRESUPUESTO_APROBADO", "REPARACION_RETRASADA", "REPARACION_TERMINADA", "LISTO_PARA_RECOGER", "EQUIPO_ENTREGADO", "MENSAJE_SAT", "ACCESO_PORTAL", "RESTABLECER_CONTRASENA"] as const;
+export const NotificationEventValues = ["EQUIPO_REGISTRADO", "TICKET_ABIERTO", "DIAGNOSTICO_COMPLETADO", "PRESUPUESTO_ENVIADO", "PRESUPUESTO_APROBADO", "REPARACION_RETRASADA", "REPARACION_TERMINADA", "LISTO_PARA_RECOGER", "EQUIPO_ENTREGADO", "RESTABLECER_CONTRASENA"] as const;
 export type NotificationEvent = (typeof NotificationEventValues)[number];
-export const MessageChannelValues = ["EMAIL", "WHATSAPP"] as const;
+export const MessageChannelValues = ["EMAIL"] as const;
 export type MessageChannel = (typeof MessageChannelValues)[number];
 export const MessageStatusValues = ["PENDIENTE", "ENVIADO", "ERROR", "NO_CONFIGURADO"] as const;
 export type MessageStatus = (typeof MessageStatusValues)[number];
